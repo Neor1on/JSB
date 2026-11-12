@@ -1,0 +1,832 @@
+:root {
+  --paper: #f2ece0;
+  --paper-light: #f8f4ea;
+  --paper-warm: #e8dcc6;
+  --ink: #1e1a16;
+  --ink-soft: #5b544b;
+  --ink-faint: #8f877b;
+  --rule: rgba(30, 26, 22, 0.14);
+
+  --island: #191613;
+  --island-line: rgba(242, 236, 224, 0.1);
+  --island-text: #efe7d8;
+  --island-soft: rgba(239, 231, 216, 0.62);
+  --island-faint: rgba(239, 231, 216, 0.38);
+  --amber: #e6a957;
+
+  --serif-display: 'Cormorant Garamond', 'EB Garamond', Georgia, serif;
+  --serif-text: 'EB Garamond', Georgia, 'Times New Roman', serif;
+
+  --gutter: clamp(16px, 3vw, 32px);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif-text);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* ───────── Escenario ───────── */
+
+.app {
+  position: fixed;
+  inset: 0;
+}
+
+/* El fondo es UNA imagen estática compuesta por backdrop.ts (papel, atardecer,
+   marca de agua, óxido, viñeta y marcas de corte). Mientras se genera, el color
+   de papel liso. */
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--paper);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transition: opacity 320ms var(--ease);
+}
+
+.stage.is-fading {
+  opacity: 0;
+}
+
+.layers {
+  position: absolute;
+  inset: 0;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.layer-ghost {
+  pointer-events: none;
+  opacity: 0.42;
+}
+
+.layer-main {
+  touch-action: none;
+  cursor: grab;
+}
+
+.layer-main:active {
+  cursor: grabbing;
+}
+
+.layer-motes {
+  pointer-events: none;
+}
+
+/* Notas al margen, como en una edición antigua. */
+.margin {
+  position: fixed;
+  top: 50%;
+  z-index: 3;
+  font-family: var(--serif-display);
+  font-variant: small-caps;
+  letter-spacing: 0.22em;
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  pointer-events: none;
+  writing-mode: vertical-rl;
+}
+
+.margin-left {
+  left: 22px;
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.margin-right {
+  right: 22px;
+  transform: translateY(-50%);
+  font-variant-numeric: oldstyle-nums;
+}
+
+/* Etiqueta del sendero buscado: el mismo rojo de rubricación que en el jardín. */
+.trail-tag {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(58px, 9vh, 76px);
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 32px);
+  padding: 4px 4px 4px 6px;
+  border-radius: 999px;
+  background: rgba(248, 244, 234, 0.9);
+  border: 1px solid rgba(168, 58, 34, 0.28);
+  box-shadow: 0 6px 18px -10px rgba(80, 40, 20, 0.45);
+  animation: rise 520ms var(--ease) both;
+}
+
+.trail-go {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  transition: background 200ms var(--ease);
+}
+
+.trail-go:hover {
+  background: rgba(168, 58, 34, 0.07);
+}
+
+.trail-dot {
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.2px solid rgb(168, 58, 34);
+  flex: none;
+}
+
+.trail-kind {
+  font-size: 0.82rem;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.trail-name {
+  font-family: var(--serif-display);
+  font-style: italic;
+  font-size: 1.05rem;
+  color: rgb(168, 58, 34);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.trail-address {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.trail-clear {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--ink-faint);
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+.trail-clear:hover {
+  background: rgba(30, 26, 22, 0.07);
+  color: var(--ink);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 520px) {
+  .trail-address,
+  .trail-kind {
+    display: none;
+  }
+}
+
+/* Ecos: una frase breve que aparece y se desvanece. */
+.echo {
+  position: fixed;
+  left: 50%;
+  bottom: max(20vh, 140px);
+  z-index: 4;
+  margin: 0;
+  max-width: min(560px, calc(100vw - 80px));
+  transform: translateX(-50%);
+  text-align: center;
+  font-family: var(--serif-display);
+  font-style: italic;
+  font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+  color: var(--ink-soft);
+  pointer-events: none;
+  animation: echo 6.2s var(--ease) both;
+}
+
+@keyframes echo {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.08em;
+  }
+  18%,
+  70% {
+    opacity: 0.85;
+    letter-spacing: 0.02em;
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.01em;
+  }
+}
+
+/* ───────── Isla ───────── */
+
+.island-wrap {
+  position: fixed;
+  top: 14px;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 16px;
+}
+
+.island {
+  pointer-events: auto;
+  background: var(--island);
+  color: var(--island-text);
+  overflow: hidden;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 10px 30px -12px rgba(30, 20, 10, 0.55),
+    0 2px 6px -2px rgba(30, 20, 10, 0.3);
+  max-width: calc(100vw - 32px);
+}
+
+.island-compact {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 18px 0 16px;
+  color: var(--island-soft);
+}
+
+.labyrinth-logo {
+  display: inline-block;
+  line-height: 0;
+  flex: none;
+}
+
+.labyrinth-logo svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.island-compact .logo {
+  color: var(--island-text);
+  width: 48px;
+}
+
+/* A tamaño chico, un trazo más fino para que los senderos no se empasten. */
+.island-compact .logo path {
+  stroke-width: 0.6;
+}
+
+.island-compact .sep {
+  width: 1px;
+  height: 16px;
+  background: var(--island-line);
+}
+
+.live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--island-faint);
+  margin-left: 2px;
+}
+
+.live.is-on {
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Menú desplegado */
+
+.island-menu {
+  width: min(440px, calc(100vw - 32px));
+  padding: 16px 16px 12px;
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 14px;
+  border-bottom: 1px solid var(--island-line);
+}
+
+.menu-head .logo {
+  width: 54px;
+  color: var(--island-text);
+}
+
+.menu-title {
+  font-family: var(--serif-display);
+  font-size: 1.08rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.menu-status {
+  flex: none;
+  font-family: var(--serif-display);
+  font-style: italic;
+  font-size: 0.95rem;
+  color: var(--amber);
+}
+
+.menu-grid {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tile {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  text-align: left;
+  color: var(--island-soft);
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+.tile:hover,
+.tile:focus-visible {
+  background: rgba(242, 236, 224, 0.07);
+  color: var(--island-text);
+  outline: none;
+}
+
+.tile svg {
+  flex: none;
+}
+
+.tile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tile-label {
+  font-size: 1.02rem;
+  color: var(--island-text);
+  line-height: 1.2;
+}
+
+.tile-sub {
+  font-size: 0.82rem;
+  color: var(--island-faint);
+  font-style: italic;
+}
+
+/* Sendero al azar: una acción, se distingue con el ámbar de la isla. */
+.tile-action svg {
+  color: var(--amber);
+}
+
+/* Buscar tu sendero */
+.menu-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: rgba(242, 236, 224, 0.06);
+  color: var(--island-faint);
+  transition: background 200ms var(--ease);
+}
+
+.menu-search:focus-within {
+  background: rgba(242, 236, 224, 0.1);
+  color: var(--island-soft);
+}
+
+.menu-search svg {
+  flex: none;
+}
+
+.menu-search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--island-text);
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 6px 0;
+}
+
+.menu-search input::placeholder {
+  color: var(--island-faint);
+  font-style: italic;
+}
+
+.menu-search button {
+  flex: none;
+  font-size: 0.85rem;
+  padding: 5px 12px;
+  border-radius: 10px;
+  color: var(--island);
+  background: var(--amber);
+  transition: opacity 200ms var(--ease);
+}
+
+.menu-search button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.menu-speed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 6px 2px;
+  border-top: 1px solid var(--island-line);
+}
+
+.menu-speed-label {
+  font-size: 0.9rem;
+  color: var(--island-soft);
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(242, 236, 224, 0.06);
+}
+
+.segmented button {
+  font-size: 0.82rem;
+  padding: 5px 9px;
+  border-radius: 10px;
+  color: var(--island-faint);
+  white-space: nowrap;
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+.segmented button:hover {
+  color: var(--island-text);
+}
+
+.segmented button.is-on {
+  background: rgba(242, 236, 224, 0.14);
+  color: var(--island-text);
+}
+
+.menu-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 6px 0;
+  border-top: 1px solid var(--island-line);
+}
+
+.menu-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--island-soft);
+  padding: 6px 4px;
+  border-radius: 10px;
+  transition: color 200ms var(--ease);
+}
+
+.menu-controls button:hover {
+  color: var(--island-text);
+}
+
+/* Lectura */
+
+.island-reader {
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(76vh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+
+.reader-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--island-line);
+}
+
+.reader-head h2 {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font-family: var(--serif-display);
+  font-weight: 400;
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+
+.icon-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--island-soft);
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+.icon-btn:hover {
+  background: rgba(242, 236, 224, 0.08);
+  color: var(--island-text);
+}
+
+.reader-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px clamp(20px, 4vw, 36px) 30px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--island-line) transparent;
+}
+
+.reader-body section + section {
+  margin-top: 18px;
+}
+
+.reader-body h3 {
+  margin: 0 0 4px;
+  font-family: var(--serif-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.12rem;
+  color: var(--amber);
+}
+
+.reader-body p {
+  margin: 0;
+  font-size: 1.04rem;
+  line-height: 1.62;
+  color: rgba(239, 231, 216, 0.86);
+  hyphens: auto;
+  text-wrap: pretty;
+}
+
+/* Fórmulas de la sección Lógica */
+.formulas {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.formulas div {
+  padding: 8px 12px;
+  border-left: 2px solid rgba(230, 169, 87, 0.45);
+  background: rgba(242, 236, 224, 0.04);
+  border-radius: 0 10px 10px 0;
+}
+
+.formulas dt code,
+.logic-f {
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'DejaVu Sans', Georgia, serif;
+  font-size: 0.98rem;
+  color: var(--island-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.formulas dd {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  color: rgba(239, 231, 216, 0.7);
+  font-style: italic;
+}
+
+/* Panel de evaluación en vivo */
+.logic-panel {
+  margin-top: 26px;
+  padding: 16px 16px 8px;
+  border-radius: 18px;
+  background: rgba(242, 236, 224, 0.05);
+  border: 1px solid var(--island-line);
+}
+
+.logic-panel h3 {
+  margin-top: 0;
+}
+
+.logic-intro {
+  font-size: 0.92rem !important;
+  color: rgba(239, 231, 216, 0.68) !important;
+  margin-bottom: 10px !important;
+}
+
+.logic-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.logic-panel li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--island-line);
+}
+
+.logic-v {
+  grid-row: span 2;
+  align-self: center;
+  min-width: 30px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: background 300ms var(--ease), color 300ms var(--ease);
+}
+
+.logic-v.is-true {
+  background: rgba(230, 169, 87, 0.2);
+  color: var(--amber);
+}
+
+.logic-v.is-false {
+  background: rgba(242, 236, 224, 0.06);
+  color: var(--island-faint);
+}
+
+.logic-v.is-val {
+  background: rgba(242, 236, 224, 0.1);
+  color: var(--island-text);
+  font-style: italic;
+}
+
+.logic-reading {
+  font-size: 0.9rem;
+  color: rgba(239, 231, 216, 0.72);
+}
+
+.logic-reading em {
+  color: var(--island-faint);
+}
+
+/* ───────── Lecturas inferiores ───────── */
+
+.readout {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 48px calc(var(--gutter) + 14px) clamp(22px, 3vh, 30px);
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(242, 236, 224, 0.92) 30%, rgba(242, 236, 224, 0));
+  font-family: var(--serif-display);
+  color: var(--ink-soft);
+}
+
+.readout-level {
+  font-style: italic;
+  font-size: 1.02rem;
+  white-space: nowrap;
+}
+
+.readout-scale {
+  font-size: 0.98rem;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.readout-scale sup {
+  font-size: 0.68em;
+  margin-left: 1px;
+}
+
+.hint {
+  font-family: var(--serif-text);
+  font-size: 0.84rem;
+  color: var(--ink-faint);
+  text-align: center;
+  transition: opacity 900ms var(--ease);
+}
+
+.hint.is-hidden {
+  opacity: 0;
+}
+
+/* ───────── Pantallas angostas ───────── */
+
+@media (max-width: 720px) {
+  .hint {
+    display: none;
+  }
+  .margin {
+    display: none;
+  }
+  .island-compact {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 460px) {
+  .menu-grid {
+    grid-template-columns: 1fr;
+  }
+  .menu-speed {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .segmented button {
+    flex: 1;
+    padding: 6px 4px;
+  }
+  .menu-controls span {
+    font-size: 0.84rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live.is-on {
+    animation: none;
+  }
+  .stage {
+    transition: none;
+  }
+}
