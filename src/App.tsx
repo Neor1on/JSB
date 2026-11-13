@@ -14,10 +14,10 @@ const prefersReducedMotion =
 
 /** Todas un 40 % más rápidas que en la versión anterior. */
 const SPEEDS: readonly SpeedOption[] = [
-  { id: 'muy-lenta', label: 'Muy lenta', multiplier: 0.5 },
-  { id: 'lenta', label: 'Lenta', multiplier: 0.85 },
-  { id: 'media', label: 'Media', multiplier: 1.4 },
-  { id: 'rapida', label: 'Rápida', multiplier: 2.5 },
+  { id: 'muy-lenta', label: 'Muy lenta', multiplier: 1.5 },
+  { id: 'lenta', label: 'Lenta', multiplier: 1.75 },
+  { id: 'media', label: 'Media', multiplier: 2.0 },
+  { id: 'rapida', label: 'Rápida', multiplier: 3.5 },
 ]
 const SPEED_KEY = 'jardin.velocidad'
 
