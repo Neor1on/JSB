@@ -15,3 +15,11 @@ Cuento.md
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Skills de Claude instaladas desde otros repositorios: son de terceros, con
+# sus propias licencias, y no forman parte del proyecto.
+.claude/skills/
+
+# Obsidian: el tema es de otro autor y el workspace es configuración local.
+docs/.obsidian/themes/
+docs/.obsidian/workspace.json

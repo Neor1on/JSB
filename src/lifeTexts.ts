@@ -412,9 +412,9 @@ const BANKS: Record<Stage, StageBank> = {
 
 /** Un poco de la trama del cuento, mezclada con baja probabilidad. */
 const STORY = [
-  'Fang mata al intruso.',
-  'El intruso mata a Fang.',
-  'Ambos se salvan.',
+  'El desconocido llama a la puerta.',
+  'Nadie abre la puerta.',
+  'La carta llega a tiempo.',
   'Albert es su amigo.',
   'Albert es su enemigo.',
   'Yu Tsun pierde el tren.',

@@ -88,6 +88,14 @@ Cada decisión registra **las opciones que se consideraron**, **cuál se eligió
 - **Opciones de orden**: **etapas de la vida** · por temas en cada rama · al azar.
 - **Elegidas**: temas + gramática, por etapas. Da 172 693 frases posibles. Ver [[Base de textos de la vida]].
 
+## D-18 Repositorio público sin material ajeno
+- **Problema**: para publicar el repositorio no puede contener texto protegido ni archivos de terceros sin sus licencias.
+- **Hecho**:
+  - `Cuento.md` queda fuera del repositorio (nunca entró al historial). La obra de Borges está protegida hasta 2056.
+  - Las variantes que repetían el ejemplo de Fang y el intruso se reescribieron con palabras propias.
+  - Las skills de `.claude/skills/` y el tema Cupertino de Obsidian quedan en el disco pero fuera de git.
+  - Se agregaron `LICENSE` (MIT) y `README.md` con el aviso de independencia y los créditos del grabado de 1709.
+
 ---
 
 ## Opciones abiertas para próximas mejoras

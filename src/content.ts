@@ -31,9 +31,9 @@ export const FRAGMENTS: readonly string[] = [
   'Empezar de nuevo.',
   'Quedarse.',
   'Irse.',
-  'Fang mata al intruso.',
-  'El intruso mata a Fang.',
-  'Ambos se salvan.',
+  'El desconocido llama a la puerta.',
+  'Nadie abre la puerta.',
+  'La carta llega a tiempo.',
   'Albert es su amigo.',
   'Albert es su enemigo.',
   'Yu Tsun pierde el tren.',
@@ -316,7 +316,7 @@ export const SECTIONS: Section[] = [
       {
         heading: 'Contradicción sin contradicción',
         text:
-          'Si todos los desenlaces ocurren, Fang mata al intruso y el intruso mata a Fang. ¿No es eso una contradicción? No, porque ocurren en senderos distintos. La lógica modal lo expresa así: ◇p («es posible p», es decir, p vale en algún sendero) es compatible con ◇¬p, aunque p ∧ ¬p sea imposible. Saul Kripke formalizó esta idea entre fines de los años cincuenta y comienzos de los sesenta con su semántica de mundos posibles: cada sendero completo funciona como un mundo.',
+          'Si todos los desenlaces ocurren, en un sendero Yu Tsun toma el tren y en otro no lo toma. ¿No es eso una contradicción? No, porque ocurren en senderos distintos. La lógica modal lo expresa así: ◇p («es posible p», es decir, p vale en algún sendero) es compatible con ◇¬p, aunque p ∧ ¬p sea imposible. Saul Kripke formalizó esta idea entre fines de los años cincuenta y comienzos de los sesenta con su semántica de mundos posibles: cada sendero completo funciona como un mundo.',
         formulas: [
           { f: '◇p ∧ ◇¬p', reading: 'p es verdadera en algún sendero y falsa en otro: consistente.' },
           { f: 'p ∧ ¬p', reading: 'p verdadera y falsa en el mismo sendero: imposible.' },
