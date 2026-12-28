@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GardenCanvas } from './components/GardenCanvas'
 import { Island, type SpeedOption } from './components/Island'
-import { ECHOES, queryKind } from './content'
+import { ECHOES } from './content'
+import { JourneyCard, type JourneyState } from './components/JourneyCard'
 import type { EngineHandle } from './engine/EngineClient'
-import type { CoreEvent, EngineStatus } from './engine/GardenCore'
-import { Soundscape } from './engine/soundscape'
+import type { CoreEvent, EngineStatus, LifeSlot, SearchResult } from './engine/GardenCore'
+import type { Soundscape } from './engine/soundscape'
 import { Backdrop, DUSK_STEPS } from './backdrop'
 import { roman } from './paper'
 import { STAGE_LABEL, stageOf } from './lifeTexts'
@@ -78,8 +79,10 @@ export default function App() {
   })
   const [speed, setSpeed] = useState(loadSpeed)
   const [echo, setEcho] = useState<{ text: string; key: number } | null>(null)
-  /** El sendero buscado que está marcado en rojo en el jardín. */
-  const [trail, setTrail] = useState<{ text: string; address: number[] } | null>(null)
+  /** El sendero de un nombre, marcado en rojo en el jardín, y el paso que se está leyendo. */
+  const [journey, setJourney] = useState<JourneyState | null>(null)
+  const journeyRef = useRef(journey)
+  journeyRef.current = journey
   const [hint, setHint] = useState(true)
   const [fading, setFading] = useState(false)
 
@@ -156,47 +159,121 @@ export default function App() {
 
   const clearTrail = useCallback(() => {
     engineRef.current?.clearTrail()
-    setTrail(null)
+    setJourney(null)
   }, [])
 
-  const randomPath = useCallback(() => {
-    engineRef.current?.randomPath()
-    setHint(false)
-  }, [])
-
-  // Buscar tu sendero: si el presente está muy lejos, primero se vuelve con un fundido.
-  const searchPath = useCallback((text: string) => {
+  // Ir a otra decisión del recorrido (o a la misma de la otra vida).
+  const goStep = useCallback((step: number, slot?: LifeSlot) => {
     const engine = engineRef.current
     if (!engine) return
-    const announce = (address: number[]) => {
-      setTrail({ text, address })
-      setEcho({ text: `«${text}» · sendero ${address.join('·')}`, key: Date.now() })
-    }
-    void engine.searchPath(text).then((res) => {
-      if (!res.far) {
-        announce(res.address)
-        return
-      }
+    void engine.trailGo(step, slot).then((ok) => {
+      if (ok) setJourney((j) => (j ? { ...j, step, active: slot ?? j.active } : j))
+    })
+  }, [])
+
+  /**
+   * Abre (o actualiza) la ficha con el resultado de marcar una vida. Si el
+   * presente estaba muy lejos, el motor no viajó: se vuelve con un fundido y
+   * se va al paso indicado.
+   */
+  const applyLife = useCallback((res: SearchResult, fresh: boolean): string | null => {
+    if (!res.ok) return res.reason
+    const { life, split, goTo } = res
+    setJourney((j) => {
+      const lives: JourneyState['lives'] = fresh || !j ? [null, null] : [...j.lives]
+      lives[life.slot] = life
+      return { lives, active: life.slot, step: goTo, split }
+    })
+    if (res.far) {
       setFading(true)
       window.setTimeout(() => {
         const e = engineRef.current
         if (!e) return
         e.reset()
         setFading(false)
-        void e.searchPath(text).then((r) => announce(r.address))
+        void e.trailGo(goTo, life.slot)
       }, 320)
-    })
+    }
+    return null
   }, [])
 
-  const toggleSound = useCallback(() => {
-    const sound = (soundRef.current ??= new Soundscape())
-    sound.setMoving(movingRef.current)
-    if (sound.enabled) {
-      sound.disable()
-      setSound(false)
-    } else {
-      void sound.enable().then(() => setSound(true))
+  // La ficha tapa la parte de abajo: el motor encuadra cada paso por encima.
+  const hasJourney = journey !== null
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    const card = document.querySelector<HTMLElement>('.journey')
+    if (!hasJourney || !card) {
+      engine.setOcclusion(0)
+      return
     }
+    const measure = () => engine.setOcclusion(window.innerHeight - card.getBoundingClientRect().top)
+    measure()
+    // El primer viaje salió antes de que existiera la ficha: re-encuadrar.
+    const j = journeyRef.current
+    if (j) void engine.trailGo(j.step, j.active)
+    const ro = new ResizeObserver(measure)
+    ro.observe(card)
+    return () => ro.disconnect()
+  }, [hasJourney])
+
+  const crossWith = useCallback(
+    async (name: string) => {
+      const engine = engineRef.current
+      if (!engine) return null
+      return applyLife(await engine.crossWith(name), false)
+    },
+    [applyLife],
+  )
+
+  const whatIf = useCallback(
+    (step: number, option: number) => {
+      const engine = engineRef.current
+      const j = journeyRef.current
+      if (!engine || !j) return
+      void engine.whatIf(j.active, step, option).then((res) => applyLife(res, false))
+    },
+    [applyLife],
+  )
+
+  const clearSecond = useCallback(() => {
+    engineRef.current?.clearSecond()
+    const j = journeyRef.current
+    setJourney((cur) => (cur ? { ...cur, lives: [cur.lives[0], null], active: 0, split: null } : cur))
+    if (j) goStep(j.step, 0)
+  }, [goStep])
+
+  const randomPath = useCallback(() => {
+    engineRef.current?.randomPath()
+    setHint(false)
+  }, [])
+
+  // Buscar tu sendero: la cámara va a la primera decisión del nombre y la ficha
+  // guía por las siguientes.
+  const searchPath = useCallback(
+    (text: string) => {
+      const engine = engineRef.current
+      if (!engine) return
+      setHint(false)
+      void engine.searchPath(text).then((res) => applyLife(res, true))
+    },
+    [applyLife],
+  )
+
+  const toggleSound = useCallback(() => {
+    const current = soundRef.current
+    if (current?.enabled) {
+      current.disable()
+      setSound(false)
+      return
+    }
+    // El motor de sonido se descarga recién la primera vez que se activa.
+    void (async () => {
+      const sound = (soundRef.current ??= new (await import('./engine/soundscape')).Soundscape())
+      sound.setMoving(movingRef.current)
+      await sound.enable()
+      setSound(true)
+    })()
   }, [])
 
   // Volver al presente desandando el camino; si está muy lejos, con un fundido.
@@ -224,6 +301,18 @@ export default function App() {
       if (el?.closest('.island') || ['BUTTON', 'INPUT', 'TEXTAREA'].includes(el?.tagName ?? '')) return
       const engine = engineRef.current
       if (!engine) return
+      // Con un recorrido abierto, las flechas laterales pasan de decisión.
+      const j = journeyRef.current
+      if (j && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        const next = j.step + (e.key === 'ArrowRight' ? 1 : -1)
+        if (next >= 1 && next <= 6) goStep(next)
+        e.preventDefault()
+        return
+      }
+      if (j && e.key === 'Escape') {
+        clearTrail()
+        return
+      }
       const step = 60
       switch (e.key) {
         case ' ':
@@ -267,7 +356,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [toggleAuto, backToPresent, stepSpeed])
+  }, [toggleAuto, backToPresent, stepSpeed, goStep, clearTrail])
 
   // Atardecer cíclico: el papel se entibia y vuelve a enfriarse cada ~14 órdenes
   // de magnitud de zoom. Un ciclo, porque el viaje no termina nunca. Va en
@@ -310,7 +399,9 @@ export default function App() {
       </div>
 
       <aside className="margin margin-left" aria-hidden="true">
-        {marginLeft(status.level)}
+        {journey && status.trail && !status.trail.dest
+          ? `Sendero de ${journey.lives[journey.active]!.name} · ${journey.lives[journey.active]!.journey[status.trail.step - 1].stageLabel}`
+          : marginLeft(status.level)}
       </aside>
       <aside className="margin margin-right" aria-hidden="true">
         {folio(status.seed)}
@@ -336,32 +427,22 @@ export default function App() {
         onSearch={searchPath}
       />
 
-      {trail && (
-        <div className="trail-tag" role="status">
-          <button
-            type="button"
-            className="trail-go"
-            onClick={() => searchPath(trail.text)}
-            title="Volver a recorrer este sendero"
-          >
-            <span className="trail-dot" aria-hidden="true" />
-            <span className="trail-kind">
-              Sendero {queryKind(trail.text) === 'fecha' ? 'de la fecha' : queryKind(trail.text) === 'pregunta' ? 'de la pregunta' : 'de'}
-            </span>
-            <span className="trail-name">«{trail.text}»</span>
-            <span className="trail-address">{trail.address.join('·')}</span>
-          </button>
-          <button type="button" className="trail-clear" onClick={clearTrail} aria-label="Borrar la marca del sendero">
-            ×
-          </button>
-        </div>
+      {journey && (
+        <JourneyCard
+          state={journey}
+          onGo={goStep}
+          onWhatIf={whatIf}
+          onCross={crossWith}
+          onClearSecond={clearSecond}
+          onClose={clearTrail}
+        />
       )}
 
       <footer className="readout">
         <span className="readout-level" aria-live="polite">
           {levelText(status.level)}
         </span>
-        <span className={`hint${hint && !trail ? '' : ' is-hidden'}`}>
+        <span className={`hint${hint && !journey ? '' : ' is-hidden'}`}>
           Rueda o pellizco para acercarse o alejarse · arrastrar para recorrer
         </span>
         <span className="readout-scale" title="Aumento respecto del presente">

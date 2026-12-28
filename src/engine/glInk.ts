@@ -2,13 +2,17 @@
  * Dibujo con WebGL2.
  *
  * `InkBatch` imita la pequeña parte de la API de Canvas 2D que usa el render
- * (trayectos con curvas de Bézier, trazos, elipses y texto), pero en lugar de
- * rasterizar cada curva en la CPU, la convierte en segmentos rectos y guarda
- * cada segmento como una «cápsula» (dos extremos, un grosor y un color).
+ * (trayectos con curvas de Bézier, trazos, elipses y texto). No rasteriza nada
+ * en la CPU: cada curva de Bézier se guarda tal cual (cuatro puntos, un grosor y
+ * un color) y la GPU la recorre; las manchas y los anillos se guardan como
+ * «cápsulas» (dos extremos, un grosor y un color).
  *
- * `GLStage` dibuja miles de cápsulas en UNA llamada instanciada: la GPU arma un
- * rectángulo por segmento y el fragment shader recorta una cápsula con bordes
- * suavizados (extremos redondeados, así las uniones entre segmentos no se ven).
+ * `GLStage` dibuja todo en dos llamadas instanciadas por capa. Para las
+ * curvas, el vertex shader evalúa la Bézier en varios puntos y arma una cinta
+ * del grosor del trazo. Cada curva lleva su cantidad de tramos según su largo
+ * en pantalla; los vértices que le sobran se pliegan sobre el último punto y la
+ * GPU los descarta sin rasterizar nada. Así se respeta el orden de dibujo (el
+ * sendero rojo queda encima) y no se gastan tramos en curvas diminutas.
  *
  * El texto no se puede dibujar así: se registra y se dibuja después en una capa
  * 2D liviana, encima.
@@ -21,6 +25,36 @@
  * superponen, que con transparencia dejaría «cuentas» en cada unión).
  */
 const STRIDE = 9
+
+/** Floats por curva: x0, y0, x1, y1, x2, y2, x3, y3, medio grosor, r, g, b, a, tramos. */
+const CSTRIDE = 14
+/** Tramos máximos de una curva (los de las más largas). */
+const MAX_STEPS = 32
+/** Tramos según el largo en pantalla: uno cada ~14 px, entre 2 y 32. */
+function stepsFor(len: number) {
+  return Math.max(2, Math.min(MAX_STEPS, Math.ceil(len / 14)))
+}
+
+/** Un búfer creciente de floats. */
+class Buf {
+  data: Float32Array
+  count = 0
+  constructor(
+    readonly stride: number,
+    initial: number,
+  ) {
+    this.data = new Float32Array(stride * initial)
+  }
+  /** Devuelve el desplazamiento donde escribir una instancia nueva. */
+  next(): number {
+    if ((this.count + 1) * this.stride > this.data.length) {
+      const grown = new Float32Array(this.data.length * 2)
+      grown.set(this.data)
+      this.data = grown
+    }
+    return this.count++ * this.stride
+  }
+}
 
 /** Un texto registrado para dibujar luego en la capa 2D. */
 export interface TextOp {
@@ -57,9 +91,16 @@ function parseColor(c: string): [number, number, number] {
  * bezierCurveTo, stroke…).
  */
 export class InkBatch {
-  data = new Float32Array(STRIDE * 4096)
-  count = 0
+  /** Cápsulas: manchas de tinta y contornos de anillos. */
+  caps = new Buf(STRIDE, 1024)
+  /** Curvas de Bézier, en el orden en que se trazan. */
+  curves = new Buf(CSTRIDE, 4096)
   texts: TextOp[] = []
+
+  /** Instancias en total (para el diagnóstico). */
+  get count() {
+    return this.caps.count + this.curves.count
+  }
 
   // Estado al estilo Canvas 2D.
   strokeStyle = '#000'
@@ -82,7 +123,8 @@ export class InkBatch {
 
   /** Vacía el lote: se llama al empezar a reconstruir un dibujo. */
   reset() {
-    this.count = 0
+    this.caps.count = 0
+    this.curves.count = 0
     this.texts.length = 0
   }
 
@@ -126,7 +168,20 @@ export class InkBatch {
     if (alpha <= 0.003) return
     const p = this.path
     for (let i = 0; i < p.length; i += 8) {
-      this.tessellate(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6], p[i + 7], hw, r, g, b, alpha)
+      const len =
+        Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) +
+        Math.hypot(p[i + 4] - p[i + 2], p[i + 5] - p[i + 3]) +
+        Math.hypot(p[i + 6] - p[i + 4], p[i + 7] - p[i + 5])
+      const buf = this.curves
+      const o = buf.next()
+      const d = buf.data
+      for (let k = 0; k < 8; k++) d[o + k] = p[i + k]
+      d[o + 8] = hw
+      d[o + 9] = r
+      d[o + 10] = g
+      d[o + 11] = b
+      d[o + 12] = alpha
+      d[o + 13] = stepsFor(len)
     }
     // Contornos de círculos y elipses (el anillo de los nodos del sendero buscado).
     const e = this.ellipses
@@ -198,39 +253,9 @@ export class InkBatch {
     }
   }
 
-  /** Convierte una cúbica en segmentos: más cuanto más larga es en pantalla. */
-  private tessellate(
-    x0: number, y0: number, x1: number, y1: number,
-    x2: number, y2: number, x3: number, y3: number,
-    hw: number, r: number, g: number, b: number, a: number,
-  ) {
-    const len = Math.hypot(x1 - x0, y1 - y0) + Math.hypot(x2 - x1, y2 - y1) + Math.hypot(x3 - x2, y3 - y2)
-    const n = Math.max(1, Math.min(40, Math.ceil(len / 14)))
-    let px = x0
-    let py = y0
-    for (let i = 1; i <= n; i++) {
-      const t = i / n
-      const u = 1 - t
-      const w0 = u * u * u
-      const w1 = 3 * u * u * t
-      const w2 = 3 * u * t * t
-      const w3 = t * t * t
-      const qx = w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3
-      const qy = w0 * y0 + w1 * y1 + w2 * y2 + w3 * y3
-      this.push(px, py, qx, qy, hw, r, g, b, a)
-      px = qx
-      py = qy
-    }
-  }
-
   private push(x0: number, y0: number, x1: number, y1: number, hw: number, r: number, g: number, b: number, a: number) {
-    if (this.count * STRIDE + STRIDE > this.data.length) {
-      const next = new Float32Array(this.data.length * 2)
-      next.set(this.data)
-      this.data = next
-    }
-    const o = this.count * STRIDE
-    const d = this.data
+    const o = this.caps.next()
+    const d = this.caps.data
     d[o] = x0
     d[o + 1] = y0
     d[o + 2] = x1
@@ -240,7 +265,6 @@ export class InkBatch {
     d[o + 6] = g
     d[o + 7] = b
     d[o + 8] = a
-    this.count++
   }
 }
 
@@ -303,10 +327,73 @@ void main() {
   o = vec4(v_color.rgb * a, a);
 }`
 
-interface Layer {
+/**
+ * Vertex shader de las curvas: cada instancia es una Bézier cúbica. Con
+ * gl_VertexID se elige el punto (t) y el lado de la cinta; la normal sale de la
+ * derivada. Los extremos son rectos: curvas consecutivas comparten el punto y
+ * la tangente, así que la cinta sigue sin costura.
+ */
+const CURVE_VERT = `#version 300 es
+in vec4 a_a;
+in vec4 a_b;
+in float a_hw;
+in vec4 a_color;
+in float a_steps;
+uniform vec2 u_res;
+uniform vec3 u_xform;
+uniform float u_soft;
+out float v_side;
+out float v_hw;
+out vec4 v_color;
+void main() {
+  // Los vértices de más (tramo > a_steps) quedan todos en t = 1: triángulos
+  // sin área, que la GPU descarta.
+  float t = min(float(gl_VertexID / 2) / a_steps, 1.0);
+  float side = (gl_VertexID % 2 == 0) ? -1.0 : 1.0;
+  vec2 p0 = a_a.xy * u_xform.x + u_xform.yz;
+  vec2 p1 = a_a.zw * u_xform.x + u_xform.yz;
+  vec2 p2 = a_b.xy * u_xform.x + u_xform.yz;
+  vec2 p3 = a_b.zw * u_xform.x + u_xform.yz;
+  float u = 1.0 - t;
+  vec2 pos = u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
+  vec2 d = 3.0 * u * u * (p1 - p0) + 6.0 * u * t * (p2 - p1) + 3.0 * t * t * (p3 - p2);
+  if (dot(d, d) < 1e-8) d = p3 - p0;
+  if (dot(d, d) < 1e-8) d = vec2(1.0, 0.0);
+  vec2 nrm = normalize(vec2(-d.y, d.x));
+  float hw = a_hw * u_xform.x;
+  float pad = hw + u_soft;
+  pos += nrm * side * pad;
+  v_side = side * pad;
+  v_hw = hw;
+  v_color = a_color;
+  vec2 clip = pos / u_res * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}`
+
+const CURVE_FRAG = `#version 300 es
+precision highp float;
+in float v_side;
+in float v_hw;
+in vec4 v_color;
+uniform float u_soft;
+uniform float u_alpha;
+out vec4 o;
+void main() {
+  float cover = clamp((v_hw - abs(v_side)) / u_soft + 0.5, 0.0, 1.0);
+  float a = v_color.a * cover * u_alpha;
+  o = vec4(v_color.rgb * a, a);
+}`
+
+interface Part {
   vao: WebGLVertexArrayObject
   buf: WebGLBuffer
   count: number
+}
+
+/** Una capa: sus curvas y sus cápsulas. */
+interface Layer {
+  caps: Part
+  curves: Part
 }
 
 /**
@@ -331,13 +418,18 @@ export function webglWorks(): boolean {
 /** El lienzo WebGL: sube lotes de cápsulas y los dibuja. */
 export class GLStage {
   private prog: WebGLProgram
+  private curveProg: WebGLProgram
   private quad: WebGLBuffer
   private loc: Record<string, WebGLUniformLocation | null> = {}
+  private cloc: Record<string, WebGLUniformLocation | null> = {}
   private layers = new Map<string, Layer>()
 
   constructor(private gl: WebGL2RenderingContext) {
     this.prog = link(gl, VERT, FRAG)
+    this.curveProg = link(gl, CURVE_VERT, CURVE_FRAG)
     for (const u of ['u_res', 'u_xform', 'u_soft', 'u_alpha']) this.loc[u] = gl.getUniformLocation(this.prog, u)
+    for (const u of ['u_res', 'u_xform', 'u_soft', 'u_alpha'])
+      this.cloc[u] = gl.getUniformLocation(this.curveProg, u)
     this.quad = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
     // Cuatro esquinas de un rectángulo: x = 0…1 a lo largo, y = −1…1 a lo ancho.
@@ -351,32 +443,51 @@ export class GLStage {
     const gl = this.gl
     let layer = this.layers.get(name)
     if (!layer) {
-      const vao = gl.createVertexArray()!
-      const buf = gl.createBuffer()!
-      gl.bindVertexArray(vao)
-      const aCorner = gl.getAttribLocation(this.prog, 'a_corner')
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
-      gl.enableVertexAttribArray(aCorner)
-      gl.vertexAttribPointer(aCorner, 2, gl.FLOAT, false, 0, 0)
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-      const bytes = STRIDE * 4
-      const attr = (name: string, size: number, offset: number) => {
-        const l = gl.getAttribLocation(this.prog, name)
-        gl.enableVertexAttribArray(l)
-        gl.vertexAttribPointer(l, size, gl.FLOAT, false, bytes, offset * 4)
-        gl.vertexAttribDivisor(l, 1)
-      }
-      attr('a_p0', 2, 0)
-      attr('a_p1', 2, 2)
-      attr('a_hw', 1, 4)
-      attr('a_color', 4, 5)
-      gl.bindVertexArray(null)
-      layer = { vao, buf, count: 0 }
+      layer = { caps: this.capsPart(), curves: this.curvePart() }
       this.layers.set(name, layer)
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, layer.buf)
-    gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * STRIDE), gl.DYNAMIC_DRAW)
-    layer.count = batch.count
+    const put = (part: Part, buf: Buf) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, part.buf)
+      gl.bufferData(gl.ARRAY_BUFFER, buf.data.subarray(0, buf.count * buf.stride), gl.DYNAMIC_DRAW)
+      part.count = buf.count
+    }
+    put(layer.caps, batch.caps)
+    put(layer.curves, batch.curves)
+  }
+
+  private capsPart(): Part {
+    const gl = this.gl
+    const vao = gl.createVertexArray()!
+    const buf = gl.createBuffer()!
+    gl.bindVertexArray(vao)
+    const aCorner = gl.getAttribLocation(this.prog, 'a_corner')
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
+    gl.enableVertexAttribArray(aCorner)
+    gl.vertexAttribPointer(aCorner, 2, gl.FLOAT, false, 0, 0)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    const attr = instanced(gl, this.prog, STRIDE)
+    attr('a_p0', 2, 0)
+    attr('a_p1', 2, 2)
+    attr('a_hw', 1, 4)
+    attr('a_color', 4, 5)
+    gl.bindVertexArray(null)
+    return { vao, buf, count: 0 }
+  }
+
+  private curvePart(): Part {
+    const gl = this.gl
+    const vao = gl.createVertexArray()!
+    const buf = gl.createBuffer()!
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    const attr = instanced(gl, this.curveProg, CSTRIDE)
+    attr('a_a', 4, 0)
+    attr('a_b', 4, 4)
+    attr('a_hw', 1, 8)
+    attr('a_color', 4, 9)
+    attr('a_steps', 1, 13)
+    gl.bindVertexArray(null)
+    return { vao, buf, count: 0 }
   }
 
   /** Limpia el lienzo entero. */
@@ -395,16 +506,39 @@ export class GLStage {
    */
   draw(name: string, W: number, H: number, xform: [number, number, number], soft: number, alpha: number) {
     const layer = this.layers.get(name)
-    if (!layer || layer.count === 0) return
+    if (!layer) return
     const gl = this.gl
-    gl.useProgram(this.prog)
-    gl.uniform2f(this.loc.u_res, W, H)
-    gl.uniform3f(this.loc.u_xform, xform[0], xform[1], xform[2])
-    gl.uniform1f(this.loc.u_soft, soft)
-    gl.uniform1f(this.loc.u_alpha, alpha)
-    gl.bindVertexArray(layer.vao)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, layer.count)
+    // Primero las curvas (los senderos), después las cápsulas (manchas y anillos).
+    gl.useProgram(this.curveProg)
+    gl.uniform2f(this.cloc.u_res, W, H)
+    gl.uniform3f(this.cloc.u_xform, xform[0], xform[1], xform[2])
+    gl.uniform1f(this.cloc.u_soft, soft)
+    gl.uniform1f(this.cloc.u_alpha, alpha)
+    if (layer.curves.count > 0) {
+      gl.bindVertexArray(layer.curves.vao)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (MAX_STEPS + 1), layer.curves.count)
+    }
+    if (layer.caps.count > 0) {
+      gl.useProgram(this.prog)
+      gl.uniform2f(this.loc.u_res, W, H)
+      gl.uniform3f(this.loc.u_xform, xform[0], xform[1], xform[2])
+      gl.uniform1f(this.loc.u_soft, soft)
+      gl.uniform1f(this.loc.u_alpha, alpha)
+      gl.bindVertexArray(layer.caps.vao)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, layer.caps.count)
+    }
     gl.bindVertexArray(null)
+  }
+}
+
+/** Declara atributos por instancia de un búfer intercalado. */
+function instanced(gl: WebGL2RenderingContext, prog: WebGLProgram, stride: number) {
+  return (name: string, size: number, offset: number) => {
+    const l = gl.getAttribLocation(prog, name)
+    if (l < 0) return
+    gl.enableVertexAttribArray(l)
+    gl.vertexAttribPointer(l, size, gl.FLOAT, false, stride * 4, offset * 4)
+    gl.vertexAttribDivisor(l, 1)
   }
 }
 

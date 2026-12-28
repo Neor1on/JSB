@@ -139,78 +139,108 @@ button {
   font-variant-numeric: oldstyle-nums;
 }
 
-/* Etiqueta del sendero buscado: el mismo rojo de rubricación que en el jardín. */
-.trail-tag {
+/* Ficha del recorrido de una vida. Cada vida lleva su tinta: rojo de
+   rubricación la primera, azul de tinta ferrogálica la segunda. */
+.journey {
+  --rubric: rgb(168, 58, 34);
+  --iron: rgb(46, 74, 112);
+  --life: var(--rubric);
   position: fixed;
   left: 50%;
-  bottom: clamp(58px, 9vh, 76px);
+  bottom: calc(clamp(52px, 8vh, 70px) + env(safe-area-inset-bottom, 0px));
   z-index: 6;
+  width: min(540px, calc(100vw - 32px));
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   transform: translateX(-50%);
+  padding: 12px 14px 10px 16px;
+  border-radius: 18px;
+  background: rgba(248, 244, 234, 0.95);
+  border: 1px solid color-mix(in srgb, var(--life) 28%, transparent);
+  box-shadow: 0 10px 28px -14px rgba(80, 40, 20, 0.5);
+  color: var(--ink-soft);
+  animation: rise 520ms var(--ease) both;
+  overscroll-behavior: contain;
+}
+
+.journey.is-life-1 {
+  --life: var(--iron);
+}
+
+.journey-head {
   display: flex;
   align-items: center;
-  gap: 2px;
-  max-width: calc(100vw - 32px);
-  padding: 4px 4px 4px 6px;
-  border-radius: 999px;
-  background: rgba(248, 244, 234, 0.9);
-  border: 1px solid rgba(168, 58, 34, 0.28);
-  box-shadow: 0 6px 18px -10px rgba(80, 40, 20, 0.45);
-  animation: rise 520ms var(--ease) both;
-}
-
-.trail-go {
-  display: flex;
-  align-items: baseline;
   gap: 8px;
+}
+
+.journey-lives {
+  display: flex;
+  gap: 2px;
   min-width: 0;
-  padding: 4px 8px;
+}
+
+.journey-life {
+  --c: var(--rubric);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px 9px 3px 7px;
   border-radius: 999px;
-  color: var(--ink-soft);
-  transition: background 200ms var(--ease);
+  opacity: 0.55;
+  transition: background 200ms var(--ease), opacity 200ms var(--ease);
 }
 
-.trail-go:hover {
-  background: rgba(168, 58, 34, 0.07);
+.journey-life.life-1 {
+  --c: var(--iron);
 }
 
-.trail-dot {
-  align-self: center;
+.journey-life.is-on {
+  opacity: 1;
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+}
+
+.journey-life:not(.is-on):hover {
+  opacity: 0.85;
+}
+
+.journey-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  border: 1.2px solid rgb(168, 58, 34);
+  border: 1.2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 30%, transparent);
   flex: none;
 }
 
-.trail-kind {
-  font-size: 0.82rem;
-  font-variant: small-caps;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.trail-name {
+.journey-name {
   font-family: var(--serif-display);
   font-style: italic;
-  font-size: 1.05rem;
-  color: rgb(168, 58, 34);
+  font-size: 1.08rem;
+  color: var(--c);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
 
-.trail-address {
-  font-size: 0.78rem;
-  letter-spacing: 0.06em;
-  color: var(--ink-faint);
+.journey-name em {
+  font-size: 0.86em;
+  opacity: 0.8;
+}
+
+.journey-stage {
+  margin-left: auto;
+  font-size: 0.82rem;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
   white-space: nowrap;
 }
 
-.trail-clear {
+.journey-close {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   font-size: 1.1rem;
   line-height: 1;
@@ -218,9 +248,203 @@ button {
   transition: background 200ms var(--ease), color 200ms var(--ease);
 }
 
-.trail-clear:hover {
+.journey-close:hover {
   background: rgba(30, 26, 22, 0.07);
   color: var(--ink);
+}
+
+.journey-relation {
+  margin: 6px 0 0;
+  padding: 5px 9px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-style: italic;
+  background: rgba(46, 74, 112, 0.06);
+  color: var(--iron);
+}
+
+.journey-question {
+  margin: 8px 0 2px;
+  font-style: italic;
+  font-size: 0.92rem;
+  color: var(--ink-faint);
+}
+
+.journey-chosen {
+  margin: 0;
+  font-family: var(--serif-display);
+  font-size: 1.28rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.journey-alts {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.journey-alts-label {
+  flex: none;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  font-size: 0.9rem;
+  color: var(--ink-faint);
+}
+
+.journey-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.journey-chip {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--ink-soft);
+  border: 1px solid var(--rule);
+  transition: background 200ms var(--ease), border-color 200ms var(--ease), color 200ms var(--ease);
+}
+
+.journey-chip:hover {
+  border-color: color-mix(in srgb, var(--iron) 45%, transparent);
+  color: var(--iron);
+  background: rgba(46, 74, 112, 0.05);
+}
+
+/* La opción que eligió la otra vida, en la misma decisión. */
+.journey-chip.is-other {
+  border-color: color-mix(in srgb, var(--iron) 45%, transparent);
+  color: var(--iron);
+}
+
+.journey.is-life-1 .journey-chip.is-other {
+  border-color: color-mix(in srgb, var(--rubric) 45%, transparent);
+  color: var(--rubric);
+}
+
+.journey-chip-who {
+  font-style: italic;
+}
+
+.journey-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.journey-nav button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  color: var(--life);
+  border: 1px solid color-mix(in srgb, var(--life) 30%, transparent);
+  transition: background 200ms var(--ease), opacity 200ms var(--ease);
+}
+
+.journey-nav button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--life) 8%, transparent);
+}
+
+.journey-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.journey-steps {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-steps li {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--life) 45%, transparent);
+}
+
+.journey-steps li.is-past {
+  background: color-mix(in srgb, var(--life) 35%, transparent);
+}
+
+.journey-steps li.is-on {
+  background: var(--life);
+  border-color: var(--life);
+}
+
+/* Donde se separan las dos vidas: un anillo azul alrededor del punto. */
+.journey-steps li.is-split {
+  box-shadow: 0 0 0 2px rgba(248, 244, 234, 1), 0 0 0 3px var(--iron);
+}
+
+.journey-foot {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--rule);
+}
+
+.journey-link {
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--iron);
+}
+
+.journey-link:hover {
+  text-decoration: underline;
+}
+
+.journey-cross {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.journey-cross input {
+  flex: 1;
+  min-width: 140px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--iron) 35%, transparent);
+  background: rgba(255, 255, 255, 0.5);
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink);
+  outline: none;
+}
+
+.journey-cross input:focus {
+  border-color: var(--iron);
+}
+
+.journey-cross button[type='submit'] {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  color: #f8f4ea;
+  background: var(--iron);
+}
+
+.journey-error {
+  flex-basis: 100%;
+  font-size: 0.84rem;
+  font-style: italic;
+  color: var(--rubric);
 }
 
 @keyframes rise {
@@ -231,13 +455,6 @@ button {
   to {
     opacity: 1;
     transform: translate(-50%, 0);
-  }
-}
-
-@media (max-width: 520px) {
-  .trail-address,
-  .trail-kind {
-    display: none;
   }
 }
 
@@ -299,9 +516,45 @@ button {
     0 10px 30px -12px rgba(30, 20, 10, 0.55),
     0 2px 6px -2px rgba(30, 20, 10, 0.3);
   max-width: calc(100vw - 32px);
+  /* El panel queda centrado mientras la isla crece o se encoge alrededor. */
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  border-radius: 30px;
+}
+
+.island--compact {
+  border-radius: 22px;
+}
+
+/* Tamaño y radio con una curva que se pasa apenas y vuelve, como un resorte. */
+.island.is-animated {
+  transition:
+    width 0.42s cubic-bezier(0.32, 1.22, 0.42, 1),
+    height 0.42s cubic-bezier(0.32, 1.22, 0.42, 1),
+    border-radius 0.3s ease;
+}
+
+.island-pane {
+  flex: none;
+  animation: pane-in 0.28s ease-out 0.06s both;
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
 }
 
 .island-compact {
+  width: max-content;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -483,6 +736,13 @@ button {
   border: 0;
   outline: none;
   padding: 6px 0;
+}
+
+.menu-search-error {
+  margin: 6px 12px 0;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--amber);
 }
 
 .menu-search input::placeholder {
@@ -805,7 +1065,96 @@ button {
   }
 }
 
+/* Celulares: la ficha pasa a ser una hoja que sale desde abajo, con botones
+   más grandes; se puede deslizar el dedo para pasar de decisión. */
+@media (max-width: 560px) {
+  .journey {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 58dvh;
+    transform: none;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-radius: 18px 18px 0 0;
+    border-width: 1px 0 0;
+    background: rgba(248, 244, 234, 0.985);
+    animation-name: rise-sheet;
+  }
+  .journey::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: -4px auto 8px;
+    border-radius: 2px;
+    background: var(--rule);
+  }
+  .journey-chosen {
+    font-size: 1.15rem;
+  }
+  .journey-alts {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .journey-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .journey-chip {
+    flex: none;
+    min-height: 34px;
+    white-space: nowrap;
+  }
+  .journey-nav button {
+    min-height: 40px;
+    min-width: 48px;
+  }
+  .journey-nav-text {
+    display: none;
+  }
+  .journey-close {
+    width: 36px;
+    height: 36px;
+  }
+  .journey-link {
+    min-height: 36px;
+  }
+  /* Con la hoja abierta, las lecturas de abajo quedarían tapadas. */
+  .journey ~ .readout {
+    display: none;
+  }
+  .island-menu,
+  .island-reader {
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
+  }
+  .echo {
+    bottom: max(26vh, 160px);
+  }
+}
+
+@keyframes rise-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (max-width: 460px) {
+  /* La píldora compacta: solo el logo y el punto de la deriva. */
+  .island-compact > svg {
+    display: none;
+  }
+  .island-compact .sep {
+    display: none;
+  }
   .menu-grid {
     grid-template-columns: 1fr;
   }
@@ -828,5 +1177,11 @@ button {
   }
   .stage {
     transition: none;
+  }
+  .island.is-animated {
+    transition: none;
+  }
+  .island-pane {
+    animation: none;
   }
 }

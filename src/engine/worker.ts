@@ -21,7 +21,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       core = new GardenCore(msg.canvases, msg.fragments, (event) => post({ type: 'event', event }), {
         ...msg.opts,
       })
-      if (msg.fontCss) void loadFonts(msg.fontCss).then(() => core?.fontsReady())
+      if (msg.fontUrl) void loadFonts(msg.fontUrl).then(() => core?.fontsReady())
       return
     }
     if (msg.type === 'call' && core && allowed.has(msg.method)) {
@@ -35,35 +35,16 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
 }
 
 /**
- * Las tipografías cargadas en la página no existen dentro del Worker: se leen
- * las caras de «EB Garamond» itálica de la hoja de Google Fonts y se registran
- * aquí, para que los rótulos del lienzo usen la misma letra que la interfaz.
+ * Las tipografías cargadas en la página no existen dentro del Worker: se
+ * registra aquí la itálica de «EB Garamond» (el mismo archivo local que usa la
+ * página), para que los rótulos del lienzo usen la misma letra que la interfaz.
  */
-async function loadFonts(cssUrl: string) {
+async function loadFonts(url: string) {
   const fonts = (self as unknown as { fonts?: FontFaceSet }).fonts
   if (!fonts || typeof FontFace === 'undefined') return
   try {
-    const css = await (await fetch(cssUrl)).text()
-    const blocks = css.match(/@font-face\s*{[^}]*}/g) ?? []
-    const loads: Promise<void>[] = []
-    for (const block of blocks) {
-      if (!/font-family:\s*'EB Garamond'/.test(block) || !/font-style:\s*italic/.test(block)) continue
-      if (!/font-weight:\s*400/.test(block)) continue
-      const url = block.match(/url\(([^)]+)\)/)?.[1]
-      if (!url) continue
-      const range = block.match(/unicode-range:\s*([^;]+);/)?.[1]
-      const face = new FontFace('EB Garamond', `url(${url})`, {
-        style: 'italic',
-        weight: '400',
-        ...(range ? { unicodeRange: range } : {}),
-      })
-      loads.push(
-        face.load().then((f) => {
-          fonts.add(f)
-        }),
-      )
-    }
-    await Promise.allSettled(loads)
+    const face = await new FontFace('EB Garamond', `url(${url})`, { style: 'italic', weight: '400' }).load()
+    fonts.add(face)
   } catch {
     /* sin la tipografía, los rótulos usan Georgia */
   }

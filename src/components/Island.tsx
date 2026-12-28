@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent, type SVGProps } from 'react'
-import { AnimatePresence, motion, type Transition } from 'motion/react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type FormEvent,
+  type SVGProps,
+} from 'react'
 import { SECTIONS, type SectionId } from '../content'
+import { checkName } from '../lifeDecisions'
 import { LabyrinthLogo } from './LabyrinthLogo'
 import { LogicPanel } from './LogicPanel'
 import type { EngineStatus } from '../engine/GardenCore'
@@ -33,16 +42,11 @@ const ICONS: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
   borges: LabyrinthIcon,
 }
 
-/** Resorte con un rebote apenas perceptible, como la isla dinámica. */
-const SPRING: Transition = { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 }
-
-const FADE = {
-  initial: { opacity: 0, filter: 'blur(6px)', scale: 0.97 },
-  animate: { opacity: 1, filter: 'blur(0px)', scale: 1, transition: { duration: 0.28, delay: 0.06 } },
-  exit: { opacity: 0, filter: 'blur(4px)', scale: 0.98, transition: { duration: 0.14 } },
-}
-
-const RADIUS: Record<'compact' | 'menu' | 'reader', number> = { compact: 22, menu: 30, reader: 30 }
+/*
+ * La animación de la isla es solo CSS: la isla toma el tamaño medido del panel
+ * que muestra y lo transiciona con una curva con un leve rebote; el panel nuevo
+ * aparece con un fundido. Así no hace falta una librería de animación.
+ */
 
 export interface SpeedOption {
   id: string
@@ -79,6 +83,7 @@ export function Island({
 }: Props) {
   const [state, setState] = useState<IslandState>('compact')
   const [query, setQuery] = useState('')
+  const [queryError, setQueryError] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const leaveTimer = useRef<number>(0)
   const isReader = state !== 'compact' && state !== 'menu'
@@ -86,6 +91,27 @@ export function Island({
   const section = isReader ? SECTIONS.find((s) => s.id === state)! : null
 
   const collapse = useCallback(() => setState('compact'), [])
+
+  // Medir el panel visible para que la isla transicione hacia su tamaño.
+  const paneRef = useRef<HTMLElement | null>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  const sized = useRef(false)
+  useLayoutEffect(() => {
+    const el = paneRef.current
+    if (!el) return
+    const measure = () => setSize({ w: el.offsetWidth, h: el.offsetHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [state])
+  // La primera medición no se anima.
+  useEffect(() => {
+    if (size) sized.current = true
+  }, [size])
+  const setPane = (el: HTMLElement | null) => {
+    paneRef.current = el
+  }
 
   // Cerrar con Escape o tocando fuera de la isla.
   useEffect(() => {
@@ -122,9 +148,14 @@ export function Island({
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault()
-    const text = query.trim()
-    if (!text) return
-    onSearch(text)
+    const check = checkName(query)
+    if (!check.ok) {
+      setQueryError(check.reason)
+      return
+    }
+    setQueryError(null)
+    setQuery(check.name)
+    onSearch(check.name)
     collapse()
   }
 
@@ -133,26 +164,22 @@ export function Island({
 
   return (
     <div className="island-wrap">
-      <motion.div
+      <div
         ref={ref}
-        layout
-        className={`island island-${kind}`}
-        initial={false}
-        animate={{ borderRadius: RADIUS[kind] }}
-        transition={SPRING}
+        className={`island island--${kind}${sized.current ? ' is-animated' : ''}`}
+        style={size ? { width: size.w, height: size.h } : undefined}
         onPointerEnter={onEnter}
         onPointerLeave={onLeave}
       >
-        <AnimatePresence mode="popLayout" initial={false}>
           {state === 'compact' && (
-            <motion.button
+            <button
               key="compact"
+              ref={setPane}
               type="button"
-              className="island-compact"
+              className="island-pane island-compact"
               aria-label="Abrir menú"
               aria-expanded={false}
               onClick={() => setState('menu')}
-              {...FADE}
             >
               <LabyrinthLogo className="logo" />
               <span className="sep" />
@@ -161,11 +188,11 @@ export function Island({
                 return <Icon key={s.id} />
               })}
               <span className={`live${auto ? ' is-on' : ''}`} aria-hidden="true" />
-            </motion.button>
+            </button>
           )}
 
           {state === 'menu' && (
-            <motion.div key="menu" className="island-menu" {...FADE}>
+            <div key="menu" ref={setPane} className="island-pane island-menu">
               <div className="menu-head">
                 <LabyrinthLogo className="logo" />
                 <span className="menu-title">El jardín de senderos que se bifurcan</span>
@@ -208,10 +235,15 @@ export function Island({
                 <input
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar tu sendero: un nombre, una fecha, una pregunta"
-                  aria-label="Buscar tu sendero"
-                  maxLength={120}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setQueryError(null)
+                  }}
+                  placeholder="Buscar tu sendero: un nombre"
+                  aria-label="Buscar el sendero de un nombre"
+                  aria-invalid={queryError ? true : undefined}
+                  aria-describedby={queryError ? 'search-error' : undefined}
+                  maxLength={40}
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -219,6 +251,11 @@ export function Island({
                   Ir
                 </button>
               </form>
+              {queryError && (
+                <p id="search-error" className="menu-search-error" role="alert">
+                  {queryError}
+                </p>
+              )}
               <div className="menu-speed" role="radiogroup" aria-label="Velocidad de la deriva">
                 <span className="menu-speed-label">Velocidad</span>
                 <div className="segmented">
@@ -256,16 +293,16 @@ export function Island({
                   <span>Volver al presente</span>
                 </button>
               </div>
-            </motion.div>
+            </div>
           )}
 
           {section && (
-            <motion.article
+            <article
               key={section.id}
-              className="island-reader"
+              ref={setPane}
+              className="island-pane island-reader"
               role="dialog"
               aria-labelledby="reader-title"
-              {...FADE}
             >
               <header className="reader-head">
                 <button type="button" className="icon-btn" onClick={() => setState('menu')} aria-label="Volver al menú">
@@ -297,10 +334,9 @@ export function Island({
                 ))}
                 {section.id === 'logica' && <LogicPanel status={status} running={auto} />}
               </div>
-            </motion.article>
+            </article>
           )}
-        </AnimatePresence>
-      </motion.div>
+      </div>
     </div>
   )
 }

@@ -16,7 +16,7 @@ aliases: [App]
 | `speed` | el visitante; se recuerda en `localStorage` | Velocidad de la deriva |
 | `sound` | el visitante | Sonido activo o no |
 | `echo` | cruce de cada 3 decisiones, o una búsqueda | Frase breve que aparece y se desvanece |
-| `trail` | una búsqueda | Etiqueta del sendero marcado en rojo |
+| `journey` | una búsqueda, un cruce o un «¿y si?» | Ficha del recorrido (`JourneyCard`): las dos vidas, la activa, el paso y dónde se separan. Ver [[Recorrido de un nombre]] |
 | `fading` | volver al presente o buscar desde muy lejos | Fundido del escenario |
 
 ## Flujo de un evento
@@ -40,7 +40,7 @@ sequenceDiagram
 
 Todos pasan por `engineRef.current` (un `EngineHandle`):
 - **Inmediatos**: `setAuto`, `setSpeed`, `zoomBy`, `panBy`, `randomPath`, `clearTrail`, `reset`.
-- **Con respuesta (promesa)**: `searchPath(texto)` devuelve la dirección; `returnToPresent()` dice si pudo viajar (si no, la interfaz hace un fundido).
+- **Con respuesta (promesa)**: `searchPath(nombre)` devuelve el recorrido (o el motivo del rechazo); `trailGo(paso)` dice si pudo viajar; `returnToPresent()` dice si pudo viajar (si no, la interfaz hace un fundido).
 
 ## Atajos de teclado
 

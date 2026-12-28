@@ -61,7 +61,7 @@ Si el navegador no tiene `transferControlToOffscreen` u `OffscreenCanvasRenderin
 
 ## Tipografía dentro del Worker
 
-Las fuentes cargadas por la página **no existen** en el Worker. `worker.ts` descarga la hoja de Google Fonts y registra con `FontFace` las caras de «EB Garamond» itálica 400. Si falla, los rótulos usan Georgia. Cuando termina, llama a `fontsReady()` para redibujar.
+Las fuentes cargadas por la página **no existen** en el Worker. La página le pasa la dirección del archivo local de «EB Garamond» itálica 400 (`@fontsource/eb-garamond`, el mismo que usa la interfaz) y `worker.ts` lo registra con `FontFace`. Si falla, los rótulos usan Georgia. Cuando termina, llama a `fontsReady()` para redibujar.
 
 ## Relacionado
 - [[Núcleo del motor]]

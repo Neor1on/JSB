@@ -234,7 +234,7 @@ export const SECTIONS: Section[] = [
       {
         heading: 'Un laberinto que se calcula',
         text:
-          'Ninguna computadora puede guardar un jardín infinito. Por eso cada decisión se genera a partir de una semilla numérica y se olvida cuando sale de la vista; al volver, la misma semilla la reconstruye idéntica. «Buscar tu sendero» usa el mismo principio: el texto se convierte en un número y ese número elige, decisión por decisión, un camino que siempre será el mismo. La idea está inspirada en la versión digital de «La biblioteca de Babel» creada por Jonathan Basile, donde cada página de la biblioteca se calcula a partir de su dirección.',
+          'Ninguna computadora puede guardar un jardín infinito. Por eso cada decisión se genera a partir de una semilla numérica y se olvida cuando sale de la vista; al volver, la misma semilla la reconstruye idéntica. «Buscar tu sendero» usa el mismo principio: el nombre se convierte en un número y ese número elige, etapa por etapa, una vida que siempre será la misma. La idea está inspirada en la versión digital de «La biblioteca de Babel» creada por Jonathan Basile, donde cada página de la biblioteca se calcula a partir de su dirección.',
       },
       {
         heading: 'El sonido del infinito',
@@ -340,7 +340,7 @@ export const SECTIONS: Section[] = [
       {
         heading: 'Buscar tu sendero, como función',
         text:
-          '«Buscar tu sendero» es una función f que a cada texto le asigna una dirección: una sucesión finita de elecciones a partir del presente. Es determinista (el mismo texto da siempre el mismo sendero), pero no es inyectiva: hay infinitos textos posibles y solo una cantidad finita de senderos de hasta nueve decisiones, así que, por el principio del palomar, algunos textos distintos comparten camino. Es, en pequeño, la misma intuición de la biblioteca de Babel.',
+          '«Buscar tu sendero» es una función f que a cada nombre le asigna una dirección: seis elecciones a partir del presente, una por etapa de la vida. Es determinista (el mismo nombre da siempre el mismo sendero), pero no es inyectiva: hay infinitos nombres posibles y solo una cantidad finita de senderos de seis decisiones, así que, por el principio del palomar, algunos nombres distintos comparten camino. Es, en pequeño, la misma intuición de la biblioteca de Babel.',
         formulas: [
           {
             f: 'f(t) = ⟨a₁, a₂, …, aₖ⟩,  5 ≤ k ≤ 9,  1 ≤ aᵢ ≤ nᵢ',
@@ -383,69 +383,3 @@ export const SECTIONS: Section[] = [
     ],
   },
 ]
-
-/**
- * Elecciones asociadas a lo que se buscó en «Buscar tu sendero». Aparecen junto a
- * las decisiones del sendero de ese texto, para que se note que esas ramas le
- * pertenecen. La forma depende de qué se escribió: un nombre, una fecha o una
- * pregunta.
- */
-const NAME_TEMPLATES = [
-  '{q} dice que sí.',
-  '{q} toma el otro tren.',
-  '{q} se queda un día más.',
-  '{q} vuelve a casa.',
-  '{q} no abre la carta.',
-  '{q} dobla a la izquierda.',
-  'Aquí, {q} empieza de nuevo.',
-  'En esta rama, {q} espera.',
-  '{q} habla primero.',
-  '{q} sigue caminando.',
-  '{q} cambia de ciudad.',
-  'En otro tiempo, {q} dice que no.',
-]
-
-const DATE_TEMPLATES = [
-  '{En} {q}, alguien dice que sí.',
-  '{En} {q}, alguien se queda.',
-  '{En} {q}, una puerta se abre.',
-  '{En} {q}, nadie toma el tren.',
-  '{En} {q}, empieza otra historia.',
-  '{En} {q}, una carta llega a tiempo.',
-  '{En} {q}, todo pudo ser distinto.',
-  '{En} {q}, alguien vuelve.',
-]
-
-const QUESTION_TEMPLATES = [
-  'Una respuesta: sí.',
-  'Una respuesta: no.',
-  'Una respuesta: todavía no.',
-  'Una respuesta: en otra vida.',
-  'Una respuesta: ya ocurrió.',
-  'Una respuesta: depende del sendero.',
-  'Una respuesta: nunca se sabrá.',
-  'Una respuesta: siempre.',
-]
-
-export type QueryKind = 'nombre' | 'fecha' | 'pregunta'
-
-export function queryKind(text: string): QueryKind {
-  if (text.includes('?')) return 'pregunta'
-  // Una fecha o un año: hay dígitos y casi nada más que números y separadores.
-  const letters = (text.match(/\p{L}/gu) ?? []).length
-  const digits = (text.match(/\d/g) ?? []).length
-  if (digits > 0 && letters <= digits) return 'fecha'
-  // …o con el mes en palabras: «12 de marzo de 1990», «marzo 1990».
-  const months = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|se(p)?tiembre|octubre|noviembre|diciembre)\b/i
-  if (digits > 0 && months.test(text.normalize('NFD').replace(/[̀-ͯ]/g, ''))) return 'fecha'
-  return 'nombre'
-}
-
-export function trailFragments(text: string): string[] {
-  const kind = queryKind(text)
-  const templates =
-    kind === 'pregunta' ? QUESTION_TEMPLATES : kind === 'fecha' ? DATE_TEMPLATES : NAME_TEMPLATES
-  // «El 12 de marzo de 1990», «El 12/3/1990», pero «En 1941» o «En marzo de 1990».
-  const article = /^\d{1,2}(\s+de\s|[\/.-]\d)/i.test(text.trim()) ? 'El' : 'En'
-  return templates.map((t) => t.replace('{En}', article).replace('{q}', text))
-}

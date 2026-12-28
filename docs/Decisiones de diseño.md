@@ -96,6 +96,29 @@ Cada decisión registra **las opciones que se consideraron**, **cuál se eligió
   - Las skills de `.claude/skills/` y el tema Cupertino de Obsidian quedan en el disco pero fuera de git.
   - Se agregaron `LICENSE` (MIT) y `README.md` con el aviso de independencia y los créditos del grabado de 1709.
 
+## D-19 Consumir mucho menos
+- **Opciones del motor**: **reusar geometría entre cuadros** · tope de 30 fps · pausa cuando la cámara está quieta · menos resolución.
+- **Opciones de extras**: **isla sin `motion`** · fantasma solo en equipos potentes · sin luciérnagas en equipos lentos · **fuentes locales y sonido a demanda**.
+- **Elegidas**: las marcadas. Ver [[Dibujo con WebGL#Reutilizar la geometría entre cuadros]], [[Isla dinámica#Animación]] y [[Rendimiento]].
+
+## D-20 Buscar solo nombres, con recorrido guiado
+- **Recorrido**: **paso a paso con botón** · visita automática · hacer clic en la rama marcada.
+- **Cómo se leen las decisiones**: **elección y alternativas** · una historia de vida · las dos cosas.
+- **Pasos**: **uno por etapa (6)** · entre 5 y 9 · 12.
+- **Dónde se muestra**: **ficha abajo + rótulos en el dibujo** · solo rótulos · solo ficha.
+- **Qué es un nombre**: **hasta 3 palabras** (letras, espacio, guion, apóstrofo; 2–40 caracteres) · solo nombre de pila · sin límite de palabras.
+- **Por qué**: antes el buscador llevaba directo a la última decisión y las frases eran ambiguas. Ahora cada paso es un dilema concreto con opciones que se excluyen. Ver [[Recorrido de un nombre]].
+
+## D-21 Perfeccionar sin perder eficiencia
+- **Eficiencia**: pausa en reposo · 30 fps en equipos lentos · modo ahorro manual · **curvas calculadas en la GPU**.
+- **Nombres**: resumen al terminar · **«¿y si hubiera elegido otra cosa?»** · link para compartir · **cruce de dos nombres**.
+- **Experiencia**: **celulares** · más dilemas por etapa · lámina para imprimir · accesibilidad.
+- **Publicación**: GitHub Pages · imagen al compartir · sin conexión · **nada por ahora**.
+- **Cruce**: **jardín común** (la pregunta pertenece a la decisión; misma respuesta, misma rama) · vidas independientes.
+- **«¿Y si?»**: **sigue otra vida** desde esa decisión · solo asomarse.
+- **Color del segundo sendero**: **azul de tinta ferrogálica** · verde de cobre · ocre dorado.
+- Ver [[Recorrido de un nombre]] y [[Dibujo con WebGL#Las curvas, en la GPU]].
+
 ---
 
 ## Opciones abiertas para próximas mejoras
@@ -106,8 +129,10 @@ Cada decisión registra **las opciones que se consideraron**, **cuál se eligió
 | Opción | Ganancia esperada | Costo / riesgo |
 |---|---|---|
 | **30 fps si el equipo sufre** | Mitad del trabajo por segundo en el nivel 0 | La deriva se ve un poco menos fluida |
-| **Teselado en la GPU** (curvas de Bézier evaluadas en el shader) | El trabajo de CPU que queda (convertir curvas en segmentos) pasa a la GPU | Shader más complejo |
-| **Reutilizar el lote principal entre cuadros** (deslizarlo como el fantasma) | Reconstruir la geometría cada 2 o 3 cuadros en vez de cada uno | Cambios bruscos de zoom se verían un instante estirados |
 | **Modo liviano manual** | El visitante fija la calidad mínima | Una opción más en la isla |
 | **Direcciones permanentes en la URL** | Compartir un sendero exacto con un link | Hay que serializar el camino desde el presente |
-| **Modo «contemplación»** | Detener el dibujo cuando la cámara está quieta y la pestaña sin foco | Ninguno importante |
+| **Pausa en reposo** | Detener el dibujo cuando la cámara está quieta, la pestaña sin foco o un texto abierto | Ninguno importante |
+| **Resumen al terminar** | La vida completa en seis frases al llegar a la vejez | Ninguno: solo texto |
+| **Link para compartir** | El nombre y el paso en la dirección de la página | Hay que leerlo al cargar |
+| **Más dilemas por etapa** | De 4 a 8 preguntas: más vidas distintas | Solo texto |
+| **Publicar en GitHub Pages** | La web visitable, actualizada con cada push | Ajustar la ruta base de Vite |

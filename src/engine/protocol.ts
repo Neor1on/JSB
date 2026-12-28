@@ -13,6 +13,11 @@ export const CORE_METHODS = [
   'randomPath',
   'searchPath',
   'clearTrail',
+  'trailGo',
+  'crossWith',
+  'whatIf',
+  'clearSecond',
+  'setOcclusion',
   'setAuto',
   'setSpeed',
   'zoomBy',
@@ -34,7 +39,7 @@ export interface InitMessage {
   fragments: readonly string[]
   opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean }
   /** Hoja de estilos de Google Fonts, para cargar la tipografía de los rótulos dentro del Worker. */
-  fontCss?: string
+  fontUrl?: string
 }
 
 export interface CallMessage {

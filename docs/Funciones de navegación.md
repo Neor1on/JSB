@@ -24,27 +24,12 @@ Desde el abanico que se está mirando, elige entre 4 y 7 hijos al azar y viaja h
 
 ## Buscar tu sendero
 
-Inspirada en la versión digital de *La biblioteca de Babel* de Jonathan Basile, donde cada texto tiene un lugar fijo.
+Solo acepta **nombres**. La cámara va a la **primera** decisión de esa persona y una ficha guía por las siguientes, una por etapa de la vida. El detalle está en [[Recorrido de un nombre]].
 
-```mermaid
-flowchart LR
-  T["«Jorge Luis Borges»"] --> N["normalizar<br/>jorge luis borges"]
-  N --> H["FNV-1a<br/>→ semilla"]
-  H --> R["mulberry32"]
-  R --> D["profundidad 5–9"]
-  R --> I["en cada decisión:<br/>índice = ⌊azar · n⌋"]
-  I --> A["dirección<br/>26·9·18·9·14·31·27"]
-  A --> V["viaje desde el presente"]
-  A --> M["marcar el sendero en rojo"]
-```
-
-- La normalización quita tildes, mayúsculas y espacios: «Jorge Luis Borges» y «jorge luis BORGES» llevan al mismo sendero.
-- El camino **siempre parte del presente** (`presentRef`, re-expresado en cada re-anclaje). Si el presente está a más de 10 decisiones, la interfaz hace un fundido, vuelve al presente y repite la búsqueda.
-- **Cómo se nota que esas decisiones son tuyas**:
-  - el sendero va en rojo de rubricación, visible aun en abanicos diminutos;
-  - cada nodo lleva un anillo y un rótulo (««Borges» · 3/7», «· destino»);
-  - las frases junto a esas decisiones nombran lo buscado. La forma depende de qué se escribió (`queryKind`): un **nombre** («Borges toma el otro tren.»), una **fecha** («El 12 de marzo de 1990, …» o «En 1941, …») o una **pregunta** («Una respuesta: todavía no.»);
-  - abajo queda una etiqueta: tocándola se vuelve a recorrer el sendero y la × lo borra.
+- `searchPath(nombre)` valida, arma las seis decisiones, marca el sendero en rojo y viaja a la primera.
+- `crossWith(nombre)` y `whatIf(desde, paso, opción)` marcan una segunda vida en azul.
+- `trailGo(paso, vida)` viaja a la decisión pedida y la deja quieta: mientras dura el recorrido la deriva espera (`guided`). Reanudar la deriva o cerrar la ficha la libera.
+- El camino **siempre parte del presente** (`presentRef`, re-expresado en cada re-anclaje). Si el presente está a más de 14 decisiones, la interfaz hace un fundido, vuelve al presente y repite la búsqueda.
 
 ## Volver al presente
 

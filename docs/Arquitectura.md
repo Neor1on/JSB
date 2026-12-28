@@ -54,7 +54,7 @@ flowchart TB
 
 | Archivo | Hilo | Rol |
 |---|---|---|
-| `src/App.tsx` | principal | Estado de la interfaz, atajos de teclado, ecos, etiqueta del sendero. Ver [[Interfaz]]. |
+| `src/App.tsx` | principal | Estado de la interfaz, atajos de teclado, ecos, ficha del recorrido de un nombre. Ver [[Interfaz]]. |
 | `src/components/Island.tsx` | principal | Menú tipo isla dinámica. Ver [[Isla dinámica]]. |
 | `src/components/GardenCanvas.tsx` | principal | Crea los tres lienzos y el motor. |
 | `src/engine/EngineClient.ts` | principal | Elige Worker o respaldo local; traduce mouse y rueda a comandos. Ver [[Worker y protocolo]]. |
@@ -80,6 +80,6 @@ De abajo hacia arriba, **con WebGL**:
 1. **Fondo**: una sola imagen estática como `background-image` del escenario.
 2. **Lienzo WebGL**: el jardín fantasma (difuso, al 42 %) y el principal, en el mismo lienzo. Además recibe el mouse.
 3. **Capa 2D**: rótulos y luciérnagas.
-4. **Interfaz**: notas al margen, ecos, etiqueta del sendero, isla y lecturas inferiores.
+4. **Interfaz**: notas al margen, ecos, ficha del recorrido, isla y lecturas inferiores.
 
 **Con Canvas 2D** (respaldo) hay un lienzo más: el del fantasma, a media resolución. Los lienzos sin contenido se ocultan con `display: none` (evento `layers`), para que la GPU no los componga.

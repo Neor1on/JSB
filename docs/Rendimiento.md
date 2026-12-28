@@ -36,6 +36,8 @@ flowchart LR
 | 4 | Tareas de 0,4 a 1,3 s en el hilo de la interfaz | El fondo re-rasterizaba el SVG del laberinto en cada escalón del atardecer | Base cacheada por tamaño de ventana |
 | 5 | Destellos periódicos | Fondo sin decodificar; calidad que borraba el lienzo al final del cuadro y oscilaba | Decodificar antes; calidad al inicio del cuadro; histéresis |
 | 5 | Pesado en equipos modestos | Canvas 2D rasteriza cada curva en la CPU | **WebGL** (cápsulas instanciadas) y 16–24 senderos |
+| 7 | Pedido de seguir siendo lo más eficiente posible | La CPU todavía partía cada curva en segmentos | **Curvas evaluadas en la GPU** ([[Dibujo con WebGL#Las curvas, en la GPU]]) |
+| 6 | Pedido de consumir «muchísimo menos» | La geometría se rearmaba en cada cuadro; 460 KB de JavaScript; fuentes de Google | **Geometría reutilizada** 2 de cada 3 cuadros ([[Dibujo con WebGL#Reutilizar la geometría entre cuadros]]); isla sin `motion` (331 KB); fuentes locales; sonido a demanda |
 
 ## Cómo medir
 
@@ -52,7 +54,8 @@ await __garden.debug()
 | `renderer` | `webgl` o `canvas2d` |
 | `segments` | Segmentos enviados a la GPU en el último cuadro (solo WebGL) |
 | `frameMs` | Tiempo real entre cuadros (16,7 = 60 fps). Si pasa de 24, el equipo no da abasto. |
-| `workMs` | Trabajo del motor por cuadro (CPU). |
+| `workMs` | Trabajo del motor en los cuadros que rearman la geometría (CPU). |
+| `buildRatio` | Fracción de cuadros que rearmaron la geometría desde la consulta anterior. En deriva, 0,33. |
 | `fans` | Abanicos dibujados en el último cuadro. |
 | `stamped` | De esos, cuántos fueron sellos. |
 | `sprites` | Sellos en memoria (máx. 500). |
@@ -64,6 +67,10 @@ await __garden.debug()
 > Copiá la salida de `await __garden.debug()` mientras se siente pesado. Con `frameMs` alto y `workMs` bajo, el cuello de botella es la composición en la GPU; con `workMs` alto, es el dibujo.
 
 ## Mediciones de referencia (entorno de desarrollo)
+
+Ronda 7, WebGL, deriva en «Media»: 1 800–3 000 instancias (antes unos 4 900 segmentos), `workMs` 1,7–2,2 ms en los cuadros que rearman, `buildRatio` 0,33.
+
+Ronda 6, WebGL, deriva en «Media»: `buildRatio` 0,33 (antes 1), `workMs` 2,7–3,2 ms en los cuadros que rearman, unos 4800 segmentos. El JavaScript inicial bajó de 460 a 331 KB (de 154 a 113 KB comprimido).
 
 Ronda 5, WebGL, modo Worker, deriva en «Rápida»: el motor trabaja de 1,4 a 4 ms por cuadro con 4000 a 6500 segmentos. La calidad sube sola al nivel 3.
 

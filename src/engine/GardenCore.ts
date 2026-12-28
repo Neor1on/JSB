@@ -1,5 +1,4 @@
 import { cacheSize, getFan } from './fan'
-import { rng } from './random'
 import { Garden, copyFrame, type FanRef, type Frame, type ViewInfo } from './Garden'
 import { Motes } from './motes'
 import {
@@ -9,9 +8,21 @@ import {
   type Ctx2D,
   type DetailBudget,
   type InkStyle,
+  IRON_GALL,
+  RUBRIC,
   type Trail,
+  type TrailOptions,
 } from './renderer'
-import { trailFragments } from '../content'
+import {
+  JOURNEY_STAGES,
+  checkName,
+  dilemmaFor,
+  journeyStep,
+  nameKey,
+  optionBranches,
+  pickFor,
+  type JourneyStep,
+} from '../lifeDecisions'
 import { lifeFragment } from '../lifeTexts'
 import { GLStage, InkBatch, drawTexts, webglWorks, type TextOp } from './glInk'
 
@@ -35,13 +46,41 @@ export interface EngineStatus {
   trail: { step: number; total: number; dest: boolean } | null
 }
 
-/** Resultado de buscar un sendero: la dirección a la que lleva un texto. */
-export interface SearchResult {
-  /** Índices (desde 1) del sendero elegido en cada decisión, a partir del presente. */
-  address: number[]
-  /** El presente está demasiado lejos: hay que volver antes (con un fundido) y repetir. */
-  far: boolean
+/** Cuál de los dos senderos: 0 el primero (rojo), 1 el segundo (azul). */
+export type LifeSlot = 0 | 1
+
+/** Una vida marcada en el jardín: un nombre y, si es alternativa, qué respondió distinto. */
+interface Life {
+  name: string
+  key: string
+  /** Paso (1…6) → opción forzada. Vacío: la vida que el nombre elige solo. */
+  overrides: Map<number, number>
 }
+
+/** El resultado de marcar una vida, para la ficha. */
+export interface LifeInfo {
+  slot: LifeSlot
+  name: string
+  /** Si es una vida alternativa del mismo nombre (desde qué paso), o null. */
+  altFrom: number | null
+  journey: JourneyStep[]
+  /** Índices (desde 1) de la rama tomada en cada decisión, a partir del presente. */
+  address: number[]
+}
+
+/** Resultado de buscar el sendero de un nombre (o de cruzarlo, o de una alternativa). */
+export type SearchResult =
+  | {
+      ok: true
+      life: LifeInfo
+      /** Primer paso en que las dos vidas toman ramas distintas (null: no hay dos, o coinciden en todo). */
+      split: number | null
+      /** El presente está demasiado lejos: hay que volver antes (con un fundido) y llamar a `trailGo`. */
+      far: boolean
+      /** El paso al que conviene ir. */
+      goTo: number
+    }
+  | { ok: false; reason: string }
 
 /** Eventos que el núcleo emite hacia la interfaz. */
 export type CoreEvent =
@@ -61,26 +100,6 @@ export interface CoreCanvases {
   ghost: AnyCanvas
   main: AnyCanvas
   motes: AnyCanvas
-}
-
-/** FNV-1a de 32 bits: el mismo texto da siempre la misma semilla. */
-function hashText(text: string): number {
-  let h = 0x811c9dc5
-  for (const ch of text) {
-    h ^= ch.codePointAt(0)!
-    h = Math.imul(h, 0x01000193)
-  }
-  return h >>> 0
-}
-
-/** Normaliza un texto de búsqueda: sin mayúsculas, tildes ni espacios sobrantes. */
-export function normalizeQuery(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 const MAIN_SEED = 0x1941
@@ -108,6 +127,14 @@ const MAX_TRAVEL_LEVELS = 14
 const ARRIVAL_PAUSE_MS = 4500
 /** Sin movimiento de cámara durante este tiempo, se considera quieta. */
 const STILL_AFTER_MS = 700
+/**
+ * Con WebGL, la geometría del jardín principal se rearma como mucho una vez
+ * cada tantos cuadros; en los intermedios la GPU solo la desliza y la escala.
+ */
+const REUSE_FRAMES = 3
+/** Si la cámara se movió más que esto desde el último armado, se rearma ya. */
+const REUSE_MAX_ZOOM = 0.04
+const REUSE_MAX_SHIFT = 0.03
 
 /**
  * Niveles de calidad, de más liviano a más detallado. El control adaptativo
@@ -179,6 +206,22 @@ export class GardenCore {
   private gl: { stage: GLStage; main: InkBatch; ghost: InkBatch } | null = null
   /** Transformación que lleva el lote del fantasma a la pantalla (escala, tx, ty). */
   private ghostXform: [number, number, number] = [1, 0, 0]
+  /** Transformación que lleva la geometría armada a la cámara actual. */
+  private mainXform: [number, number, number] = [1, 0, 0]
+  private framesSinceBuild = 0
+  /** Las dos vidas marcadas (roja y azul) y sus caminos ya calculados. */
+  private lives: [Life | null, Life | null] = [null, null]
+  private lifePaths: [number[] | null, number[] | null] = [null, null]
+  /** La vida que sigue la ficha (y el estado `trail`). */
+  private activeLife: LifeSlot = 0
+  /** Alto (px) que tapa la ficha abajo: el encuadre de un paso lo evita. */
+  private occludeBottom = 0
+  /** Recorrido guiado por un sendero: la deriva espera al paso siguiente. */
+  private guided = false
+  private pendingFans = false
+  /** Contadores para el diagnóstico: cuadros y armados desde la última consulta. */
+  private statFrames = 0
+  private statBuilds = 0
   private glDirty = true
   /** Textos del último dibujo del jardín principal (modo WebGL). */
   private texts: TextOp[] = []
@@ -352,43 +395,172 @@ export class GardenCore {
   }
 
   /**
-   * Convierte un texto en un sendero fijo a partir del presente y viaja hasta él.
-   * La misma frase lleva siempre a la misma rama, como en la biblioteca de Babel
-   * cada texto tiene su lugar.
+   * Convierte un nombre en una vida: seis decisiones a partir del presente, una
+   * por etapa. Cada decisión del jardín plantea su propia pregunta y cada
+   * opción tiene su rama (el jardín es común); el nombre solo elige. El mismo
+   * nombre lleva siempre al mismo sendero, como en la biblioteca de Babel cada
+   * texto tiene su lugar. La cámara va a la primera decisión; las siguientes se
+   * recorren con `trailGo`.
    */
   searchPath(text: string): SearchResult {
-    const r = rng(hashText(normalizeQuery(text)))
-    const depth = 5 + Math.floor(r() * 5)
-    const address: number[] = []
-    const steps: Trail['steps'] = new Map()
-    let ref = this.presentRef
-    for (let i = 0; i < depth; i++) {
-      const n = getFan(ref.seed).n
-      const idx = Math.floor(r() * n)
-      address.push(idx + 1)
-      steps.set(ref.seed, { step: i + 1, index: idx })
-      ref = this.main.childRef(ref, idx)
-    }
-    // El sendero queda marcado en el jardín hasta que se busque otro o se borre.
-    const label = text.trim().length > 40 ? `${text.trim().slice(0, 39)}…` : text.trim()
-    this.renderer.setTrail({ label, steps, dest: ref.seed, total: depth, fragments: trailFragments(label) })
-    this.dirty = true
-    this.lastStatus = '' // re-emitir el estado: la decisión actual puede pertenecer al sendero
-    if (Math.abs(this.main.level) > 10) return { address, far: true }
-    this.startTravel(this.main.framing(ref), false)
-    return { address, far: false }
+    const check = checkName(text)
+    if (!check.ok) return check
+    this.lives = [{ name: check.name, key: nameKey(check.name), overrides: new Map() }, null]
+    return this.markLife(0, 1)
   }
 
-  /** Borra la marca del sendero buscado. */
-  clearTrail() {
-    this.renderer.setTrail(null)
-    this.dirty = true
+  /** Marca en azul la vida de otro nombre y va a la decisión donde se separan. */
+  crossWith(text: string): SearchResult {
+    const check = checkName(text)
+    if (!check.ok) return check
+    if (!this.lives[0]) return { ok: false, reason: 'Primero hay que buscar un nombre.' }
+    this.lives[1] = { name: check.name, key: nameKey(check.name), overrides: new Map() }
+    return this.markLife(1, null)
+  }
+
+  /**
+   * «¿Y si hubiera elegido otra cosa?»: en el paso `step` de la vida `from`, la
+   * persona toma la opción `option`; desde ahí sigue eligiendo sola. La vida
+   * nueva va en azul y la original queda marcada.
+   */
+  whatIf(from: LifeSlot, step: number, option: number): SearchResult {
+    const base = this.lives[from]
+    if (!base) return { ok: false, reason: 'No hay un sendero marcado.' }
+    const overrides = new Map([...base.overrides].filter(([k]) => k < step))
+    overrides.set(step, option)
+    this.lives[1] = { name: base.name, key: base.key, overrides }
+    return this.markLife(1, step)
+  }
+
+  /** Cuánto tapa la interfaz abajo (la ficha del recorrido), en px. */
+  setOcclusion(bottom: number) {
+    this.occludeBottom = Math.max(0, Math.min(bottom, this.view.H * 0.7))
+  }
+
+  /** Borra la vida azul (otro nombre o una alternativa). */
+  clearSecond() {
+    this.lives[1] = null
+    this.activeLife = 0
+    this.refreshTrails()
+  }
+
+  /**
+   * Lleva la cámara a la decisión `step` (1…6) de una vida y la deja quieta
+   * ahí, para leerla. Devuelve false si no hay vida o queda muy lejos.
+   */
+  trailGo(step: number, slot: LifeSlot = this.activeLife): boolean {
+    const addr = this.lifePaths[slot]
+    if (!addr || step < 1 || step > addr.length) return false
+    if (Math.abs(this.main.level) > MAX_TRAVEL_LEVELS) return false
+    this.activeLife = slot
     this.lastStatus = ''
+    let ref = this.presentRef
+    for (let i = 0; i < step - 1; i++) ref = this.main.childRef(ref, addr[i])
+    this.guided = true
+    // Encuadrar la decisión en la parte de la pantalla que la ficha no tapa, con
+    // la rama tomada (y su rótulo) cerca del centro de esa zona.
+    const frame = this.main.framing(ref)
+    const p = getFan(ref.seed).paths[addr[step - 1]]
+    const { H } = this.view
+    const top = 64
+    const visible = Math.max(H * 0.3, H - this.occludeBottom - top)
+    const target = top + visible * 0.45
+    const wy = ref.y + ((p.y + p.y1) / 2) * ref.scale * 0.65
+    frame.cy = wy - (target - H / 2) / frame.s
+    this.startTravel(frame, false)
+    return true
+  }
+
+  /** Borra los senderos marcados y deja seguir la deriva. */
+  clearTrail() {
+    this.lives = [null, null]
+    this.activeLife = 0
+    this.refreshTrails()
+    if (this.guided) {
+      this.guided = false
+      this.startAt = performance.now() + START_DELAY_MS
+    }
+  }
+
+  /** Calcula una vida desde el presente: preguntas, respuestas y ramas. */
+  private walkLife(life: Life) {
+    const journey: JourneyStep[] = []
+    const path: number[] = []
+    const steps: Trail['steps'] = new Map()
+    const options: TrailOptions = new Map()
+    let ref = this.presentRef
+    JOURNEY_STAGES.forEach((stage, i) => {
+      const fan = getFan(ref.seed)
+      const d = dilemmaFor(ref.seed, stage)
+      const branches = optionBranches(ref.seed, fan.n, d.options.length)
+      const chosen = life.overrides.get(i + 1) ?? pickFor(life.key, d)
+      journey.push(journeyStep(stage, d, chosen))
+      path.push(branches[chosen])
+      steps.set(ref.seed, { step: i + 1, index: branches[chosen] })
+      options.set(
+        ref.seed,
+        branches.map((b, k) => ({ index: b, text: d.options[k] })),
+      )
+      ref = this.main.childRef(ref, branches[chosen])
+    })
+    return { journey, path, steps, options, dest: ref.seed }
+  }
+
+  /** Recalcula las vidas marcadas y se las pasa al render. */
+  private refreshTrails() {
+    const trails: Trail[] = []
+    const options: TrailOptions = new Map()
+    this.lives.forEach((life, slot) => {
+      if (!life) {
+        this.lifePaths[slot] = null
+        return
+      }
+      const w = this.walkLife(life)
+      this.lifePaths[slot] = w.path
+      trails.push({
+        label: life.overrides.size > 0 ? `${life.name}, otra vida` : life.name,
+        color: slot === 0 ? RUBRIC : IRON_GALL,
+        steps: w.steps,
+        dest: w.dest,
+        total: w.journey.length,
+      })
+      for (const [seed, o] of w.options) options.set(seed, o)
+    })
+    this.renderer.setTrails(trails, options)
+    this.dirty = true
+    this.lastStatus = '' // re-emitir el estado: la decisión actual puede pertenecer al sendero
+  }
+
+  /** Marca una vida, la vuelve activa y viaja al paso indicado (o a donde se separa de la otra). */
+  private markLife(slot: LifeSlot, goTo: number | null): SearchResult {
+    this.refreshTrails()
+    const life = this.lives[slot]!
+    const w = this.walkLife(life)
+    const other = this.lifePaths[slot === 0 ? 1 : 0]
+    let split: number | null = null
+    if (other) {
+      const i = w.path.findIndex((b, k) => b !== other[k])
+      split = i < 0 ? null : i + 1
+    }
+    const step = goTo ?? split ?? 1
+    this.activeLife = slot
+    const altFrom = life.overrides.size > 0 ? Math.min(...life.overrides.keys()) : null
+    const info: LifeInfo = {
+      slot,
+      name: life.name,
+      altFrom,
+      journey: w.journey,
+      address: w.path.map((b) => b + 1),
+    }
+    const far = Math.abs(this.main.level) > MAX_TRAVEL_LEVELS
+    if (!far) this.trailGo(step, slot)
+    return { ok: true, life: info, split, far, goTo: step }
   }
 
   setAuto(on: boolean) {
     this.autoEnabled = on
     this.autoActive = false
+    if (on) this.guided = false
     // Reanudar también levanta la espera que deja una interacción con el mouse.
     this.manualUntil = 0
     if (on) this.startAt = Math.min(this.startAt, performance.now())
@@ -415,7 +587,12 @@ export class GardenCore {
 
   /** Datos de diagnóstico (consola del navegador: `await __garden.debug()`). */
   debug() {
+    const buildRatio = this.statFrames ? +(this.statBuilds / this.statFrames).toFixed(2) : 0
+    this.statFrames = 0
+    this.statBuilds = 0
     return {
+      /** Fracción de cuadros que rearmaron la geometría desde la consulta anterior. */
+      buildRatio,
       quality: this.qLevel,
       renderer: this.gl ? 'webgl' : 'canvas2d',
       segments: this.gl ? this.gl.main.count + this.gl.ghost.count : undefined,
@@ -593,8 +770,9 @@ export class GardenCore {
     if (!tr) return
     if (!tr.toPresent) {
       // Llegada a un sendero elegido: quedarse un momento antes de seguir derivando.
+      // En un recorrido guiado, quedarse hasta que se pida el paso siguiente.
       this.goal = copyFrame(tr.B)
-      this.startAt = performance.now() + ARRIVAL_PAUSE_MS
+      this.startAt = this.guided ? Infinity : performance.now() + ARRIVAL_PAUSE_MS
       return
     }
     // Al llegar, si el redondeo dejó la raíz en otro abanico, fijar el presente exacto.
@@ -679,11 +857,21 @@ export class GardenCore {
     }
 
     this.updateGhost(dt, ratio, dx, dy, q)
-    if (this.dirty || this.changed(this.main.cam, this.lastDrawn)) {
+    this.framesSinceBuild++
+    this.statFrames++
+    let built = false
+    const wants = this.pendingFans || this.changed(this.main.cam, this.lastDrawn)
+    if (this.dirty || (wants && this.mustRebuild())) {
+      built = true
+      this.statBuilds++
+      this.framesSinceBuild = 0
+      this.mainXform = [1, 0, 0]
       if (this.gl) this.gl.main.reset()
       this.renderer.render({ W: this.view.W, H: this.view.H, dpr: this.dpr }, this.main.drawBase(), q)
       this.lastDrawn = copyFrame(this.main.cam)
-      this.dirty = this.renderer.pending
+      this.dirty = false
+      // Los abanicos que no entraron en el presupuesto se agregan en el próximo armado.
+      this.pendingFans = this.renderer.pending
       if (this.gl) {
         this.gl.stage.upload('main', this.gl.main)
         this.texts = this.gl.main.texts.slice()
@@ -697,7 +885,36 @@ export class GardenCore {
       this.setLayers(q.ghostInterval > 0, q.motes > 0)
     }
 
-    this.lastWorkMs = performance.now() - work0
+    // La calidad se ajusta según lo que cuesta un cuadro con armado: los
+    // intermedios son casi gratis y bajarían el promedio engañosamente.
+    if (built || !this.gl) this.lastWorkMs = performance.now() - work0
+  }
+
+  /**
+   * Decide si hay que rearmar la geometría del jardín principal o si alcanza con
+   * deslizar la que ya está en la GPU. En Canvas 2D siempre se rearma. Si no se
+   * rearma, deja lista la transformación desde la cámara del último armado.
+   */
+  private mustRebuild(): boolean {
+    const b = this.lastDrawn
+    if (!this.gl || !b) return true
+    const c = this.main.cam
+    const { W, H } = this.view
+    const k = c.s / b.s
+    const sx = (b.cx - c.cx) * c.s
+    const sy = (b.cy - c.cy) * c.s
+    if (
+      this.framesSinceBuild >= REUSE_FRAMES ||
+      Math.abs(k - 1) > REUSE_MAX_ZOOM ||
+      Math.abs(sx) > W * REUSE_MAX_SHIFT ||
+      Math.abs(sy) > H * REUSE_MAX_SHIFT
+    )
+      return true
+    // pantalla_nueva = k · pantalla_armada + t
+    this.mainXform = [k, W / 2 - (W / 2) * k + sx, H / 2 - (H / 2) * k + sy]
+    this.glDirty = true
+    this.overlayDirty = true
+    return false
   }
 
   /**
@@ -711,7 +928,7 @@ export class GardenCore {
     if (this.glDirty) {
       gl.stage.clear(this.canvases.main.width, this.canvases.main.height)
       if (q.ghostInterval > 0 && this.ghostReady) gl.stage.draw('ghost', W, H, this.ghostXform, 1.8, 0.42)
-      gl.stage.draw('main', W, H, [1, 0, 0], 1 / this.dpr, 1)
+      gl.stage.draw('main', W, H, this.mainXform, 1 / this.dpr, 1)
       this.glDirty = false
     }
     // Capa 2D: luciérnagas (se mueven siempre) y rótulos (cambian con el dibujo).
@@ -721,6 +938,9 @@ export class GardenCore {
       c.clearRect(0, 0, this.canvases.motes.width, this.canvases.motes.height)
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
       if (q.motes > 0) this.motes.draw(time)
+      // Los rótulos acompañan a la geometría deslizada.
+      const [k, tx, ty] = this.mainXform
+      c.setTransform(this.dpr * k, 0, 0, this.dpr * k, this.dpr * tx, this.dpr * ty)
       drawTexts(c, this.texts)
       this.overlayDirty = false
     }
@@ -874,7 +1094,7 @@ export class GardenCore {
     const level = this.main.level
     const magnitude = this.main.totalLogZoom() / Math.LN10
     const seed = this.main.rootSeed
-    const trail = this.renderer.trailStepOf(seed)
+    const trail = this.renderer.trailStepOf(seed, this.lives[1] ? this.activeLife : 0)
     const key = `${level}|${magnitude.toFixed(1)}|${seed}|${trail ? trail.step : '-'}`
     if (key === this.lastStatus) return
     this.lastStatus = key

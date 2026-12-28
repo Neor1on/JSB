@@ -55,23 +55,28 @@ export interface InkStyle {
 export const MAIN_INK: InkStyle = { far: [132, 110, 84], near: [30, 26, 22], width: 1, labels: true }
 
 /**
- * Un sendero buscado: las decisiones que corresponden a un nombre, una fecha o
- * una pregunta. Se dibuja en tinta roja, como la rubricación de los manuscritos.
+ * El sendero de una vida: una decisión por etapa. El primero se dibuja en
+ * tinta roja, como la rubricación de los manuscritos; el segundo (otro nombre
+ * o una vida alternativa), en azul de tinta ferrogálica.
  */
 export interface Trail {
-  /** Lo que se buscó, tal como se va a mostrar. */
+  /** El nombre, tal como se va a mostrar. */
   label: string
-  /** Para cada decisión del sendero (por semilla): su número y el sendero elegido. */
+  color: string
+  /** Para cada decisión del sendero (por semilla): su número y la rama tomada. */
   steps: Map<number, { step: number; index: number }>
   /** Semilla de la decisión de destino. */
   dest: number
   total: number
-  /** Elecciones asociadas a lo buscado. */
-  fragments: string[]
 }
 
-/** Tinta roja de rubricación para el sendero buscado. */
-const RUBRIC = 'rgb(168, 58, 34)'
+/** Opciones de una decisión de los senderos marcados: cada una sobre su rama. */
+export type TrailOptions = Map<number, { index: number; text: string }[]>
+
+/** Tinta roja de rubricación para el primer sendero. */
+export const RUBRIC = 'rgb(168, 58, 34)'
+/** Azul de tinta ferrogálica para el segundo. */
+export const IRON_GALL = 'rgb(46, 74, 112)'
 const TRAIL_FONT = 'italic 13.5px "EB Garamond", Georgia, serif'
 const TRAIL_WIDTH = 1.7
 
@@ -159,7 +164,8 @@ export class GardenRenderer {
   private tones: string[]
   private vp: Viewport = { W: 0, H: 0, dpr: 1 }
   private chain: NonNullable<DrawBase['chain']> = []
-  private trail: Trail | null = null
+  private trails: Trail[] = []
+  private trailOptions: TrailOptions = new Map()
   private trailLabels: Label[] = []
   private sprites = new Map<number, Sprite>()
   private spritePool: AnyCanvas[] = []
@@ -192,13 +198,19 @@ export class GardenRenderer {
     })
   }
 
-  setTrail(trail: Trail | null) {
-    this.trail = trail
+  setTrails(trails: Trail[], options: TrailOptions) {
+    this.trails = trails
+    this.trailOptions = options
   }
 
-  /** Si la decisión pertenece al sendero buscado: su paso (1…total), o null. */
-  trailStepOf(seed: number): { step: number; total: number; dest: boolean } | null {
-    const t = this.trail
+  /** Si la decisión pertenece a algún sendero marcado (o es su destino). */
+  private onTrail(seed: number) {
+    return this.trails.some((t) => t.steps.has(seed) || t.dest === seed)
+  }
+
+  /** Si la decisión pertenece al sendero `which`: su paso (1…total), o null. */
+  trailStepOf(seed: number, which = 0): { step: number; total: number; dest: boolean } | null {
+    const t = this.trails[which]
     if (!t) return null
     if (t.dest === seed) return { step: t.total, total: t.total, dest: true }
     const st = t.steps.get(seed)
@@ -329,8 +341,7 @@ export class GardenRenderer {
       this.useSprites &&
       h < SPRITE_MAX_PX &&
       chosen < 0 &&
-      !this.trail?.steps.has(seed) &&
-      this.trail?.dest !== seed &&
+      !this.onTrail(seed) &&
       this.stamp(seed, fan, ox, oy, h, fanAlpha)
     ) {
       for (const p of fan.paths) {
@@ -346,13 +357,19 @@ export class GardenRenderer {
     }
     const passes = h < FULL_BRUSH_PX ? SIMPLE_PASSES : TAPER_PASSES
 
-    // ¿Esta decisión pertenece a un sendero buscado? Su rama elegida va en rojo y
+    // ¿Esta decisión pertenece a un sendero marcado? Su rama tomada va en color y
     // se dibuja aunque el abanico sea diminuto: el hilo se sigue desde lejos.
-    const trailStep = this.trail?.steps.get(seed)
-    const marked = trailStep ? trailStep.index : -1
-    if (marked >= 0 && alphas[marked] < 1 && this.pathVisible(oy, fan.paths[marked].y * S, bandHalf)) {
-      if (alphas[marked] <= 0) drawn++
-      alphas[marked] = 1
+    const marks: { index: number; color: string }[] = []
+    for (const t of this.trails) {
+      const st = t.steps.get(seed)
+      if (st) marks.push({ index: st.index, color: t.color })
+    }
+    const isMarked = (i: number) => marks.some((m) => m.index === i)
+    for (const m of marks) {
+      if (alphas[m.index] < 1 && this.pathVisible(oy, fan.paths[m.index].y * S, bandHalf)) {
+        if (alphas[m.index] <= 0) drawn++
+        alphas[m.index] = 1
+      }
     }
 
     // Senderos totalmente visibles: un trazo por grosor y por abanico.
@@ -362,7 +379,7 @@ export class GardenRenderer {
         ctx.lineWidth = lw * pass.width
         ctx.beginPath()
         for (const p of fan.paths) {
-          if (alphas[p.index] >= 0.999 && p.index !== chosen && p.index !== marked) {
+          if (alphas[p.index] >= 0.999 && p.index !== chosen && !isMarked(p.index)) {
             for (const sg of pass.segs) this.traceSegment(p, sg, ox, oy, S)
           }
         }
@@ -373,7 +390,7 @@ export class GardenRenderer {
     // El sendero tomado y los que están apareciendo: cada uno con su opacidad.
     for (const p of fan.paths) {
       const a = alphas[p.index]
-      if (a <= 0 || p.index === marked || (a >= 0.999 && p.index !== chosen)) continue
+      if (a <= 0 || isMarked(p.index) || (a >= 0.999 && p.index !== chosen)) continue
       ctx.globalAlpha = fanAlpha * Math.min(1, a) * pathDim(p.index)
       for (const pass of passes) {
         ctx.lineWidth = lw * pass.width
@@ -383,20 +400,27 @@ export class GardenRenderer {
       }
     }
 
-    // El sendero buscado, en tinta roja y algo más grueso.
-    if (marked >= 0) {
+    // Los senderos marcados, en su tinta y algo más gruesos. Si los dos toman la
+    // misma rama, el segundo va debajo, más ancho: se ve como un filete azul a
+    // los lados del rojo.
+    if (marks.length > 0) {
       const tone = ctx.strokeStyle
-      ctx.strokeStyle = RUBRIC
       ctx.globalAlpha = Math.min(1, smoothstep(minFan, minFan + 4, h) * 1.2) * 0.95
-      for (let s = 0; s < TAPER.length; s++) {
-        ctx.lineWidth = Math.max(0.9, lw * TAPER[s] * TRAIL_WIDTH)
-        ctx.beginPath()
-        this.traceSegment(fan.paths[marked], s, ox, oy, S)
-        ctx.stroke()
+      const shared = marks.length === 2 && marks[0].index === marks[1].index
+      for (let k = marks.length - 1; k >= 0; k--) {
+        const m = marks[k]
+        const wide = shared && k === 1 ? 2.1 : 1
+        ctx.strokeStyle = m.color
+        for (let s = 0; s < TAPER.length; s++) {
+          ctx.lineWidth = Math.max(0.9, lw * TAPER[s] * TRAIL_WIDTH) * wide
+          ctx.beginPath()
+          this.traceSegment(fan.paths[m.index], s, ox, oy, S)
+          ctx.stroke()
+        }
       }
       ctx.strokeStyle = tone
     }
-    if (trailStep || (this.trail && seed === this.trail.dest)) this.markTrailNode(seed, fan, ox, oy, S, marked)
+    if (this.onTrail(seed)) this.markTrailNode(seed, fan, ox, oy, S)
 
     // Mancha de tinta donde nace la decisión, como si el pincel se apoyara.
     if (h > 22 && ox > -MARGIN && ox < W + MARGIN && oy > -MARGIN && oy < H + MARGIN) {
@@ -427,7 +451,7 @@ export class GardenRenderer {
         ox + p.x1 * S,
         cy,
         S * p.childScale,
-        p.index === marked ? Math.max(alphaMul, 0.9) : alphaMul * a * pathDim(p.index),
+        isMarked(p.index) ? Math.max(alphaMul, 0.9) : alphaMul * a * pathDim(p.index),
       )
     }
 
@@ -579,68 +603,70 @@ export class GardenRenderer {
   }
 
   /**
-   * Marca una decisión del sendero buscado: un anillo rojo en el nodo, un rótulo
-   * con lo que se buscó y su número de paso, y una elección asociada a ese texto.
+   * Marca una decisión de los senderos: un anillo en el nodo, un rótulo con el
+   * nombre y el paso, y cada opción sobre su rama. Las opciones tomadas van en
+   * la tinta de su sendero; las demás, en tinta común.
    */
-  private markTrailNode(seed: number, fan: Fan, ox: number, oy: number, S: number, marked: number) {
-    const trail = this.trail!
+  private markTrailNode(seed: number, fan: Fan, ox: number, oy: number, S: number) {
     const { ctx } = this
     const h = S
     const { W, H } = this.vp
     if (h < 10) return
-    const isDest = seed === trail.dest
-    const step = trail.steps.get(seed)?.step ?? trail.total
+    const here = this.trails.filter((t) => t.steps.has(seed) || t.dest === seed)
+    if (here.length === 0) return
 
     // Anillo y rótulo en el nodo (solo si el nodo está a la vista).
     if (ox > -MARGIN && ox < W + MARGIN && oy > -MARGIN && oy < H + MARGIN) {
       const r = 2.6 + Math.min(5, h * 0.008)
       ctx.globalAlpha = smoothstep(10, 30, h) * 0.9
-      ctx.strokeStyle = RUBRIC
       ctx.lineWidth = 1.2
-      ctx.beginPath()
-      ctx.arc(ox, oy, r + 2.5, 0, Math.PI * 2)
-      ctx.stroke()
+      here.forEach((t, k) => {
+        ctx.strokeStyle = t.color
+        ctx.beginPath()
+        ctx.arc(ox, oy, r + 2.5 + k * 3, 0, Math.PI * 2)
+        ctx.stroke()
+      })
 
       const la = smoothstep(70, 140, h) * (1 - smoothstep(3200, 5200, h))
       if (la > 0.02 && oy > 60 && oy < H - 40) {
-        this.trailLabels.push({
-          text: isDest ? `«${trail.label}» · destino` : `«${trail.label}» · ${step}/${trail.total}`,
-          x: ox + r + 7,
-          y: oy - r - 4,
-          a: la * 0.95,
-          color: RUBRIC,
-          align: 'left',
+        here.forEach((t, k) => {
+          const step = t.steps.get(seed)?.step
+          this.trailLabels.push({
+            text: step ? `«${t.label}» · ${step}/${t.total}` : `«${t.label}» · fin`,
+            x: ox + r + 7,
+            y: oy - r - 4 - k * 17,
+            a: la * 0.95,
+            color: t.color,
+            align: 'left',
+          })
         })
       }
     }
 
-    // Elecciones asociadas a lo buscado: sobre el sendero rojo que se tomó en esta
-    // decisión y sobre uno vecino, con lo que se buscó como protagonista.
+    const opts = this.trailOptions.get(seed)
     const fa = smoothstep(260, 480, h) * (1 - smoothstep(2800, 4600, h))
-    if (fa <= 0.02 || trail.fragments.length === 0) return
-    const first = marked >= 0 ? marked : fan.paths.find((p) => p.rank === 1)!.index
-    const second = Math.min(fan.n - 1, first + (first > fan.n / 2 ? -3 : 3))
-    const nf = trail.fragments.length
-    ;[first, second].forEach((pi, k) => {
-      const p = fan.paths[pi]
+    if (!opts || fa <= 0.02) return
+    for (const o of opts) {
+      const p = fan.paths[o.index]
       const x = ox + ((p.xs + p.x1) / 2) * S
       const y = oy + ((p.y + p.y1) / 2) * S - 5
-      if (x < -300 || x > W + 300 || y < 60 || y > H - 40) return
+      if (x < -300 || x > W + 300 || y < 60 || y > H - 40) continue
+      const owner = here.find((t) => t.steps.get(seed)?.index === o.index)
       this.trailLabels.push({
-        text: trail.fragments[((seed >>> 3) + k * 5) % nf],
-        x: Math.min(W - 160, Math.max(160, x)),
+        text: o.text,
+        x: Math.min(W - 170, Math.max(170, x)),
         y,
-        a: fa * (k === 0 ? 0.9 : 0.6),
-        color: RUBRIC,
+        a: fa * (owner ? 0.95 : 0.6),
+        color: owner ? owner.color : this.tones[TONES - 1],
       })
-    })
+    }
   }
 
   /** Los fragmentos aparecen solo en una franja de escala: al acercarse, y se van al pasar de largo. */
   private collectLabel(fan: Fan, ox: number, oy: number, S: number, alphaMul: number) {
     if (!fan.fragment || this.fragments.length === 0) return
     // Las decisiones del sendero buscado muestran sus propias elecciones.
-    if (this.trail && (this.trail.steps.has(fan.seed) || this.trail.dest === fan.seed)) return
+    if (this.onTrail(fan.seed)) return
     const h = S
     const a = smoothstep(460, 760, h) * (1 - smoothstep(2600, 4400, h)) * alphaMul * 0.66
     if (a < 0.02) return
@@ -678,7 +704,7 @@ export class GardenRenderer {
       ctx.lineJoin = 'round'
       ctx.lineWidth = 5
       ctx.strokeStyle = 'rgb(244, 238, 226)'
-      for (const l of this.trailLabels.slice(0, 6)) {
+      for (const l of this.trailLabels.slice(0, 12)) {
         ctx.textAlign = l.align ?? 'center'
         ctx.globalAlpha = l.a * 0.9
         ctx.strokeText(l.text, l.x, l.y)

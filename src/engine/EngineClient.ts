@@ -1,4 +1,5 @@
-import { GardenCore, type CoreEvent, type SearchResult } from './GardenCore'
+import labelFontUrl from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url'
+import { GardenCore, type CoreEvent, type LifeSlot, type SearchResult } from './GardenCore'
 import type { CoreMethod, FromWorker, ToWorker } from './protocol'
 
 /**
@@ -13,6 +14,15 @@ export interface EngineHandle {
   randomPath(): void
   searchPath(text: string): Promise<SearchResult>
   clearTrail(): void
+  /** Lleva la cámara a la decisión `step` (1…total) del sendero marcado. */
+  trailGo(step: number, slot?: LifeSlot): Promise<boolean>
+  /** Marca en azul la vida de otro nombre. */
+  crossWith(text: string): Promise<SearchResult>
+  /** «¿Y si…?»: otra vida desde el paso `step`, tomando la opción `option`. */
+  whatIf(from: LifeSlot, step: number, option: number): Promise<SearchResult>
+  clearSecond(): void
+  /** Cuánto tapa la interfaz abajo, en px (para encuadrar los pasos). */
+  setOcclusion(bottom: number): void
   setAuto(on: boolean): void
   setSpeed(multiplier: number): void
   zoomBy(factor: number): void
@@ -42,10 +52,9 @@ function supportsWorkerCanvas(c: HTMLCanvasElement): boolean {
   )
 }
 
-/** La hoja de Google Fonts de la página, para que el Worker cargue la misma tipografía. */
-function fontCssUrl(): string | undefined {
-  const link = document.querySelector<HTMLLinkElement>('link[href*="fonts.googleapis.com/css"]')
-  return link?.href
+/** El archivo de la itálica de los rótulos, servido junto con la página. */
+function fontUrl(): string {
+  return new URL(labelFontUrl, location.href).href
 }
 
 export function createEngine(
@@ -118,6 +127,11 @@ export function createEngine(
     randomPath: () => transport.call('randomPath', []),
     searchPath: (text) => transport.request<SearchResult>('searchPath', [text]),
     clearTrail: () => transport.call('clearTrail', []),
+    trailGo: (step, slot) => transport.request<boolean>('trailGo', slot === undefined ? [step] : [step, slot]),
+    crossWith: (text) => transport.request<SearchResult>('crossWith', [text]),
+    whatIf: (from, step, option) => transport.request<SearchResult>('whatIf', [from, step, option]),
+    clearSecond: () => transport.call('clearSecond', []),
+    setOcclusion: (bottom) => transport.call('setOcclusion', [bottom]),
     setAuto: (on) => transport.call('setAuto', [on]),
     setSpeed: (m) => transport.call('setSpeed', [m]),
     zoomBy: (f) => transport.call('zoomBy', [f]),
@@ -160,7 +174,7 @@ function workerTransport(
     main: canvases.main.transferControlToOffscreen(),
     motes: canvases.motes.transferControlToOffscreen(),
   }
-  const init: ToWorker = { type: 'init', canvases: offscreen, fragments, opts, fontCss: fontCssUrl() }
+  const init: ToWorker = { type: 'init', canvases: offscreen, fragments, opts, fontUrl: fontUrl() }
   worker.postMessage(init, [offscreen.ghost, offscreen.main, offscreen.motes])
 
   return {

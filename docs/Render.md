@@ -71,7 +71,7 @@ Una curva de un ancestro puede medir millones de píxeles. El navegador la subdi
 En las decisiones ya cruzadas (la `chain` de `drawBase`), el sendero tomado conserva su tinta y los demás bajan al 42 % (los de la última decisión se destiñen de forma gradual). Toda la descendencia hereda esa opacidad.
 
 ### Sendero buscado
-En tinta roja de rubricación (`rgb(168, 58, 34)`), más grueso y visible aunque el abanico sea diminuto. Lleva un anillo en cada nodo, rótulos («Borges · 3/7») y frases con lo buscado. Ver [[Funciones de navegación#Buscar tu sendero]].
+En tinta roja de rubricación (`rgb(168, 58, 34)`), más grueso y visible aunque el abanico sea diminuto. Hasta dos senderos: el primero en rojo de rubricación y el segundo en azul de tinta ferrogálica (`RUBRIC`, `IRON_GALL`). Cada nodo lleva un anillo por sendero y un rótulo («Ana María» · 3/6). Cada opción de la decisión va sobre su rama: las tomadas en la tinta de su sendero, las demás en tinta común. Si los dos senderos toman la misma rama, el azul va debajo y más ancho. Ver [[Recorrido de un nombre]].
 
 ## Rótulos
 

@@ -24,6 +24,7 @@ flowchart LR
   R --> GL[Dibujo con WebGL]
   U --> LO[Sección Lógica]
   R --> TX[Base de textos de la vida]
+  FN --> RN[Recorrido de un nombre]
   J --> G[Geometría de un abanico]
   R --> G
   A --> U[Interfaz]
@@ -58,6 +59,7 @@ flowchart LR
 - [[Isla dinámica]]
 - [[Fondo aplanado]]
 - [[Paisaje sonoro]]
+- [[Recorrido de un nombre]]: buscar por nombre, la ficha guiada y la base de decisiones
 - [[Sección Lógica]]: el jardín en cálculo de predicados, con evaluación en vivo
 
 **Contenido**
