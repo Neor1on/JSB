@@ -1396,6 +1396,66 @@ button {
   font-style: italic;
 }
 
+/* Keyboard section: each shortcut with its keys */
+.shortcuts {
+  margin: 6px 0 0;
+}
+
+.shortcuts div {
+  display: grid;
+  grid-template-columns: 148px 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--island-line);
+}
+
+.shortcuts div:last-child {
+  border-bottom: 0;
+}
+
+.shortcuts dt {
+  display: flex;
+  gap: 5px;
+}
+
+.shortcuts dd {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.35;
+  color: rgba(239, 231, 216, 0.86);
+}
+
+.shortcuts kbd {
+  min-width: 30px;
+  padding: 5px 8px 6px;
+  border-radius: 8px;
+  text-align: center;
+  font-family: var(--serif-text);
+  font-size: 0.92rem;
+  line-height: 1.1;
+  color: var(--island-text);
+  background: rgba(242, 236, 224, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(242, 236, 224, 0.16),
+    0 2px 0 rgba(242, 236, 224, 0.16);
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+
+.shortcuts kbd.is-pressed {
+  transform: translateY(2px);
+  color: #191613;
+  background: var(--amber);
+  box-shadow: none;
+}
+
+/* Touch-only devices have no keyboard to explain. */
+@media (hover: none) and (pointer: coarse) {
+  .needs-keyboard {
+    display: none;
+  }
+}
+
 /* Live evaluation panel */
 .logic-panel {
   margin-top: 26px;

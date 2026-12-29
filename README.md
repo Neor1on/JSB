@@ -125,7 +125,7 @@ Without WebGL2 or OffscreenCanvas, the same core runs on the main thread with Ca
 
 Also:
 
-- **Infinite zoom** both ways: mouse wheel, pinch or keyboard (`+` `-`, arrows, `Space` to pause, `0` to return, `[` `]` for speed, `N` for night mode).
+- **Infinite zoom** both ways: mouse wheel, pinch or keyboard (`+` `-`, arrows, `Space` to pause, `0` to return, `[` `]` for speed, `N` for night mode). The menu's *Keyboard* section explains them all.
 - **Sentences of a life**: up close, some branches show an ordinary choice of the stage they belong to (childhood behind, old age ahead, ancestors and descendants beyond).
 - **A ghost garden** behind the main one: other people's lives, forking at the same time.
 - **Soundscape** (optional): a Shepard–Risset tone that rises forever as you zoom in, with a distant pentatonic note at each decision.

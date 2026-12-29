@@ -5,6 +5,21 @@ import { roman } from './paper'
 /** Why searching, crossing or branching a life failed. */
 export type LifeError = NameError | 'noName' | 'noTrail'
 
+/** The keyboard shortcuts (KeyboardPanel.tsx says which keys they are). */
+export type ShortcutId =
+  | 'pan'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'pause'
+  | 'speed'
+  | 'present'
+  | 'night'
+  | 'steps'
+  | 'endJourney'
+  | 'focus'
+  | 'activate'
+  | 'closeMenu'
+
 /**
  * Interface texts in both languages. Everything the reader sees outside the
  * long sections (content.ts) and the decision texts (lifeTexts, lifeDecisions).
@@ -42,6 +57,12 @@ export interface Strings {
     nightMode: string
     backToMenu: string
     close: string
+  }
+  keyboard: {
+    groups: Record<'garden' | 'page' | 'journey' | 'menu', string>
+    /** Names of the keys that change with the language. */
+    caps: Record<string, string>
+    actions: Record<ShortcutId, string>
   }
   journey: {
     trailOf: (name: string) => string
@@ -152,6 +173,24 @@ export const STRINGS: Record<Lang, Strings> = {
       nightMode: 'Modo noche (N)',
       backToMenu: 'Volver al menú',
       close: 'Cerrar',
+    },
+    keyboard: {
+      groups: { garden: 'En el jardín', page: 'En la página', journey: 'Con una vida marcada', menu: 'En el menú' },
+      caps: { space: 'Espacio', home: 'Inicio', enter: 'Enter' },
+      actions: {
+        pan: 'Moverse por el jardín',
+        zoomIn: 'Acercarse a las decisiones futuras',
+        zoomOut: 'Alejarse hacia las decisiones pasadas',
+        pause: 'Pausar o reanudar la deriva',
+        speed: 'Deriva más lenta o más rápida',
+        present: 'Volver al presente',
+        night: 'Cambiar entre día y noche',
+        steps: 'Ir a la decisión anterior o a la siguiente',
+        endJourney: 'Terminar el recorrido y borrar los senderos',
+        focus: 'Pasar de un control a otro',
+        activate: 'Usar el control elegido o buscar el nombre escrito',
+        closeMenu: 'Cerrar el menú o este panel',
+      },
     },
     journey: {
       trailOf: (name) => `Sendero de ${name}`,
@@ -272,6 +311,24 @@ export const STRINGS: Record<Lang, Strings> = {
       nightMode: 'Night mode (N)',
       backToMenu: 'Back to the menu',
       close: 'Close',
+    },
+    keyboard: {
+      groups: { garden: 'In the garden', page: 'On the page', journey: 'With a marked life', menu: 'In the menu' },
+      caps: { space: 'Space', home: 'Home', enter: 'Enter' },
+      actions: {
+        pan: 'Move around the garden',
+        zoomIn: 'Zoom in, towards future decisions',
+        zoomOut: 'Zoom out, towards past decisions',
+        pause: 'Pause or resume the drift',
+        speed: 'Slower or faster drift',
+        present: 'Back to the present',
+        night: 'Switch between day and night',
+        steps: 'Go to the previous or next decision',
+        endJourney: 'End the journey and clear the paths',
+        focus: 'Move from one control to the next',
+        activate: 'Use the selected control, or search the typed name',
+        closeMenu: 'Close the menu or this panel',
+      },
     },
     journey: {
       trailOf: (name) => `${name}'s path`,

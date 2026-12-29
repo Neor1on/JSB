@@ -129,18 +129,16 @@ sequenceDiagram
 | `N` | Day / night |
 | Esc | Close the journey |
 
-They do not fire while typing or with the focus inside the island.
+They do not fire during [[Interface#The opening|the opening]], while typing or with the focus inside the island. `[` and `]` also work where the layout needs AltGr to type them (AltGr reports Ctrl + Alt, which are otherwise ignored).
+
+The visitor finds them all in the island's **Keyboard** section (`KeyboardPanel.tsx`; texts in `strings.ts`): keys drawn as caps that light up when pressed, grouped by where they apply. Touch-only devices do not show it, and its icon is not in the compact pill. A new shortcut has to be added there too.
 
 ## Texts
 
-`content.ts` holds the sections (The idea, The story, Why a fractal, Theory, Logic, About Borges) and the echoes. Decision sentences are in `lifeTexts.ts` ([[Life text bank]]); the dilemmas of a journey, in `lifeDecisions.ts`.
+`content.ts` holds the sections (The idea, The story, Why a fractal, Theory, Logic, About Borges, Keyboard) and the echoes. Decision sentences are in `lifeTexts.ts` ([[Life text bank]]); the dilemmas of a journey, in `lifeDecisions.ts`.
 
 > [!warning] Copyright
 > No text reproduces the story: they are original paraphrases and reflections. Borges' text is still protected and his heirs often enforce it. `Cuento.md`, at the root, is not part of the built site and is listed in `.gitignore`: it must not be pushed to the public repository.
-
-## Related
-- [[Dynamic island]]
-- [[Worker and protocol]]
 
 ## The opening
 
@@ -170,3 +168,7 @@ sequenceDiagram
 - It lasts at least 1.7 s before opening. If something never loads, the page opens anyway after 9 s; a resource that fails does not block it.
 - With "reduce motion": a still infinity and a short fade. Without JavaScript the loader is hidden.
 - Files: `index.html`, `src/loader.ts`, and `settled`, `openingLine` and `begin` in `GardenCore`.
+
+## Related
+- [[Dynamic island]]
+- [[Worker and protocol]]

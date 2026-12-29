@@ -417,11 +417,13 @@ export default function App() {
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // AltGr reports Ctrl + Alt, and some layouts need it to type [ and ].
+      if (e.metaKey || ((e.ctrlKey || e.altKey) && !e.getModifierState('AltGraph'))) return
       const el = e.target instanceof Element ? e.target : null
       if (el?.closest('.island') || ['BUTTON', 'INPUT', 'TEXTAREA'].includes(el?.tagName ?? '')) return
       const engine = engineRef.current
-      if (!engine) return
+      // Not during the opening: the line has to land where the garden is.
+      if (!engine || document.getElementById('loader')) return
       // With a journey open, the side arrows change decision.
       const j = journeyRef.current
       if (j && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {

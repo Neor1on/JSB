@@ -12,6 +12,7 @@ import { SECTIONS, type SectionId } from '../content'
 import { LANG_NAME, LANGS, useLang, type Lang } from '../i18n'
 import { checkName, MAX_NAME_LEN, type NameError as NameErrorCode } from '../lifeDecisions'
 import { STRINGS } from '../strings'
+import { KeyboardPanel } from './KeyboardPanel'
 import { LabyrinthLogo } from './LabyrinthLogo'
 import { LogicPanel } from './LogicPanel'
 import type { EngineStatus } from '../engine/GardenCore'
@@ -23,6 +24,7 @@ import {
   DiceIcon,
   FractalIcon,
   IdeaIcon,
+  KeyboardIcon,
   LabyrinthIcon,
   LogicIcon,
   MoonIcon,
@@ -45,6 +47,7 @@ const ICONS: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
   teoria: TheoryIcon,
   logica: LogicIcon,
   borges: LabyrinthIcon,
+  teclado: KeyboardIcon,
 }
 
 /*
@@ -199,7 +202,8 @@ export function Island({
             >
               <LabyrinthLogo className="logo" />
               <span className="sep" />
-              {sections.map((s) => {
+              {/* The pill shows the readings; the keyboard help is only in the menu. */}
+              {sections.filter((s) => s.id !== 'teclado').map((s) => {
                 const Icon = ICONS[s.id]
                 return <Icon key={s.id} />
               })}
@@ -234,7 +238,7 @@ export function Island({
                 {sections.map((s) => {
                   const Icon = ICONS[s.id]
                   return (
-                    <li key={s.id}>
+                    <li key={s.id} className={s.id === 'teclado' ? 'needs-keyboard' : undefined}>
                       <button type="button" className="tile" onClick={() => setState(s.id)}>
                         <Icon width={20} height={20} />
                         <span className="tile-text">
@@ -382,6 +386,7 @@ export function Island({
                     )}
                   </section>
                 ))}
+                {section.id === 'teclado' && <KeyboardPanel />}
                 {section.id === 'logica' && <LogicPanel status={status} running={auto} />}
               </div>
             </article>

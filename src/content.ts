@@ -18,7 +18,7 @@ const ECHOES_ES: readonly string[] = [
   'Mirar más de cerca también es elegir.',
 ]
 
-export type SectionId = 'idea' | 'cuento' | 'fractal' | 'teoria' | 'logica' | 'borges'
+export type SectionId = 'idea' | 'cuento' | 'fractal' | 'teoria' | 'logica' | 'borges' | 'teclado'
 
 export interface Section {
   id: SectionId
@@ -341,6 +341,18 @@ const SECTIONS_ES: Section[] = [
       },
     ],
   },
+  {
+    id: 'teclado',
+    label: 'Teclado',
+    subtitle: 'Todos los controles',
+    title: 'Controles del teclado',
+    blocks: [
+      {
+        text:
+          'Todo el jardín se puede recorrer sin mouse. Los atajos del jardín también funcionan con este panel abierto: cada tecla se ilumina al apretarla.',
+      },
+    ],
+  },
 ]
 
 const ECHOES_EN: readonly string[] = [
@@ -660,6 +672,18 @@ const SECTIONS_EN: Section[] = [
         heading: 'An anticipation',
         text:
           'This story is often cited as a forerunner of the many-worlds interpretation of quantum mechanics, which the physicist Hugh Everett proposed in 1957: the idea that every possibility is realised in a different branch of the universe.',
+      },
+    ],
+  },
+  {
+    id: 'teclado',
+    label: 'Keyboard',
+    subtitle: 'Every control',
+    title: 'Keyboard controls',
+    blocks: [
+      {
+        text:
+          'The whole garden can be explored without a mouse. The garden shortcuts also work with this panel open: each key lights up when pressed.',
       },
     ],
   },

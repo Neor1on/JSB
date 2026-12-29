@@ -152,3 +152,11 @@ export const SunIcon = (p: P) => (
     <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
   </svg>
 )
+
+/** Keyboard: a small board with its keys. */
+export const KeyboardIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+    <path d="M6 9.8h.01M9 9.8h.01M12 9.8h.01M15 9.8h.01M18 9.8h.01M8.5 14.3h7" />
+  </svg>
+)
