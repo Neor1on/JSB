@@ -1,11 +1,12 @@
 import labelFontUrl from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url'
 import { GardenCore, type CoreEvent, type LifeSlot, type SearchResult } from './GardenCore'
+import type { Lang } from '../i18n'
 import type { CoreMethod, FromWorker, ToWorker } from './protocol'
 
 /**
- * Lo que la interfaz ve del motor, corra donde corra. En modo «worker» todo el
- * dibujo ocurre en un hilo aparte; en modo «local» (navegadores sin
- * OffscreenCanvas) el mismo núcleo corre en el hilo principal.
+ * What the interface sees of the engine, wherever it runs. In "worker" mode all
+ * drawing happens on a separate thread; in "local" mode (browsers without
+ * OffscreenCanvas) the same core runs on the main thread.
  */
 export interface EngineHandle {
   readonly mode: 'worker' | 'local'
@@ -14,20 +15,22 @@ export interface EngineHandle {
   randomPath(): void
   searchPath(text: string): Promise<SearchResult>
   clearTrail(): void
-  /** Lleva la cámara a la decisión `step` (1…total) del sendero marcado. */
+  /** Takes the camera to decision `step` (1…total) of the marked path. */
   trailGo(step: number, slot?: LifeSlot): Promise<boolean>
-  /** Marca en azul la vida de otro nombre. */
+  /** Marks another name's life in blue. */
   crossWith(text: string): Promise<SearchResult>
-  /** «¿Y si…?»: otra vida desde el paso `step`, tomando la opción `option`. */
+  /** "What if…?": another life from step `step`, taking option `option`. */
   whatIf(from: LifeSlot, step: number, option: number): Promise<SearchResult>
   clearSecond(): void
-  /** Cuánto tapa la interfaz abajo, en px (para encuadrar los pasos). */
+  /** How much the interface covers at the bottom, in px (to frame the steps). */
   setOcclusion(bottom: number): void
+  /** Language of the texts drawn in the garden. */
+  setLang(lang: Lang): void
   setAuto(on: boolean): void
   setSpeed(multiplier: number): void
   zoomBy(factor: number): void
   panBy(dx: number, dy: number): void
-  /** Diagnóstico: `await __garden.debug()` en la consola. */
+  /** Diagnostics: `await __garden.debug()` in the console. */
   debug(): Promise<unknown>
   dispose(): void
 }
@@ -52,14 +55,14 @@ function supportsWorkerCanvas(c: HTMLCanvasElement): boolean {
   )
 }
 
-/** El archivo de la itálica de los rótulos, servido junto con la página. */
+/** The label italic font file, served with the page. */
 function fontUrl(): string {
   return new URL(labelFontUrl, location.href).href
 }
 
 export function createEngine(
   canvases: EngineCanvasElements,
-  fragments: readonly string[],
+  lang: Lang,
   onEvent: (e: CoreEvent) => void,
   opts: { autoEnabled: boolean },
 ): EngineHandle {
@@ -70,12 +73,12 @@ export function createEngine(
     W: rect.width,
     H: rect.height,
     dpr: window.devicePixelRatio || 1,
-    // Solo en desarrollo: `?timer` en la URL hace que el motor no dependa de
-    // requestAnimationFrame (útil para probar con la pestaña oculta).
+    // Development only: `?timer` in the URL makes the engine independent of
+    // requestAnimationFrame (useful for testing with the tab hidden).
     forceTimer: import.meta.env.DEV && new URLSearchParams(location.search).has('timer'),
   }
 
-  // Ocultar las capas vacías para que el navegador no las componga.
+  // Hide empty layers so the browser does not composite them.
   const handleEvent = (e: CoreEvent) => {
     if (e.type === 'layers') {
       canvases.ghost.style.display = e.ghost ? '' : 'none'
@@ -86,10 +89,10 @@ export function createEngine(
 
   const useWorker = supportsWorkerCanvas(canvases.main)
   const transport = useWorker
-    ? workerTransport(canvases, fragments, handleEvent, init)
-    : localTransport(canvases, fragments, handleEvent, init)
+    ? workerTransport(canvases, lang, handleEvent, init)
+    : localTransport(canvases, lang, handleEvent, init)
 
-  // ───────── Entrada: los eventos del DOM se traducen a coordenadas del lienzo ─────────
+  // ───────── Input: DOM events are translated into canvas coordinates ─────────
   const el = canvases.main
   const local = (e: { clientX: number; clientY: number }) => {
     const r = el.getBoundingClientRect()
@@ -132,6 +135,7 @@ export function createEngine(
     whatIf: (from, step, option) => transport.request<SearchResult>('whatIf', [from, step, option]),
     clearSecond: () => transport.call('clearSecond', []),
     setOcclusion: (bottom) => transport.call('setOcclusion', [bottom]),
+    setLang: (l) => transport.call('setLang', [l]),
     setAuto: (on) => transport.call('setAuto', [on]),
     setSpeed: (m) => transport.call('setSpeed', [m]),
     zoomBy: (f) => transport.call('zoomBy', [f]),
@@ -149,10 +153,10 @@ export function createEngine(
   }
 }
 
-/** El motor en un Web Worker: los lienzos se transfieren y se dibuja allá. */
+/** The engine in a Web Worker: the canvases are transferred and drawing happens there. */
 function workerTransport(
   canvases: EngineCanvasElements,
-  fragments: readonly string[],
+  lang: Lang,
   onEvent: (e: CoreEvent) => void,
   opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean },
 ): Transport {
@@ -166,7 +170,7 @@ function workerTransport(
     else if (msg.type === 'reply') {
       pending.get(msg.id)?.(msg.value)
       pending.delete(msg.id)
-    } else if (msg.type === 'error') console.error('[jardín] motor:', msg.message)
+    } else if (msg.type === 'error') console.error('[garden] engine:', msg.message)
   }
 
   const offscreen = {
@@ -174,7 +178,7 @@ function workerTransport(
     main: canvases.main.transferControlToOffscreen(),
     motes: canvases.motes.transferControlToOffscreen(),
   }
-  const init: ToWorker = { type: 'init', canvases: offscreen, fragments, opts, fontUrl: fontUrl() }
+  const init: ToWorker = { type: 'init', canvases: offscreen, lang, opts, fontUrl: fontUrl() }
   worker.postMessage(init, [offscreen.ghost, offscreen.main, offscreen.motes])
 
   return {
@@ -189,14 +193,14 @@ function workerTransport(
   }
 }
 
-/** Respaldo: el mismo núcleo en el hilo principal (navegadores sin OffscreenCanvas). */
+/** Fallback: the same core on the main thread (browsers without OffscreenCanvas). */
 function localTransport(
   canvases: EngineCanvasElements,
-  fragments: readonly string[],
+  lang: Lang,
   onEvent: (e: CoreEvent) => void,
   opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean },
 ): Transport {
-  const core = new GardenCore(canvases, fragments, onEvent, opts)
+  const core = new GardenCore(canvases, lang, onEvent, opts)
   document.fonts?.ready.then(() => core.fontsReady())
   const invoke = (method: CoreMethod, args: unknown[]) =>
     (core as unknown as Record<string, (...a: unknown[]) => unknown>)[method].apply(core, args)

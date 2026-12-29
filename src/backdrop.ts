@@ -2,20 +2,20 @@ import labyrinthSvg from './assets/labyrinth.svg?raw'
 import { makeFoxingCanvas } from './paper'
 
 /**
- * Fondo aplanado. El papel, sus aguadas, el tinte del atardecer, la marca de
- * agua del laberinto, las manchas de óxido, la viñeta y las marcas de corte se
- * componen UNA vez en una sola imagen estática que se usa como fondo CSS.
+ * Flattened backdrop. The paper, its washes, the dusk tint, the labyrinth
+ * watermark, the rust spots, the vignette and the crop marks are composed ONCE
+ * into a single static image used as a CSS background.
  *
- * Antes eran seis capas a pantalla completa (algunas animadas) que la GPU tenía
- * que mezclar en cada cuadro; ahora es una sola.
+ * They used to be six full-screen layers (some animated) that the GPU had to
+ * blend every frame; now there is one.
  *
- * Se compone en dos niveles para que sea barato:
- *  - la BASE (papel, marca de agua, óxido, viñeta y marcas) se dibuja una vez por
- *    tamaño de ventana: rasterizar el SVG gigante del laberinto es lo caro;
- *  - cada escalón del atardecer solo copia la base y le suma dos degradados.
+ * It is composed on two levels to keep it cheap:
+ *  - the BASE (paper, watermark, rust, vignette and marks) is drawn once per
+ *    window size: rasterising the huge labyrinth SVG is the expensive part;
+ *  - each dusk step only copies the base and adds two gradients.
  */
 
-/** El atardecer avanza en escalones: cada escalón implica recomponer el fondo. */
+/** Dusk moves in steps: each step means recomposing the backdrop. */
 export const DUSK_STEPS = 8
 const DEBOUNCE_MS = 160
 
@@ -32,20 +32,20 @@ export class Backdrop {
 
   constructor(private el: HTMLElement) {
     this.foxing = makeFoxingCanvas()
-    // La marca de agua: el laberinto de 1709 como imagen, en tinta sepia.
+    // The watermark: the 1709 labyrinth as an image, in sepia ink.
     const svg = labyrinthSvg
       .replace('stroke="currentColor"', 'stroke="#5a4127"')
       .replace('stroke-width="0.85"', 'stroke-width="1.1"')
     const img = new Image()
     img.onload = () => {
       this.watermark = img
-      this.base = null // rehacer la base con la marca de agua
+      this.base = null // rebuild the base with the watermark
       this.schedule(0)
     }
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   }
 
-  /** Pide un fondo para este tamaño y este escalón de atardecer (0…DUSK_STEPS). */
+  /** Requests a backdrop for this size and dusk step (0…DUSK_STEPS). */
   update(W: number, H: number, duskStep: number) {
     if (W === this.size.W && H === this.size.H && duskStep === this.duskStep) return
     const resized = W !== this.size.W || H !== this.size.H
@@ -68,7 +68,7 @@ export class Backdrop {
   private compose() {
     const { W, H } = this.size
     if (this.disposed || W < 2 || H < 2) return
-    // El fondo es suave: con la resolución de la pantalla (máx. 1,5×) alcanza.
+    // The backdrop is soft: the screen's resolution (max. 1.5×) is enough.
     const r = Math.min(1.5, window.devicePixelRatio || 1)
     if (!this.base || this.baseSize.W !== W || this.baseSize.H !== H || this.baseSize.r !== r) {
       this.base = this.buildBase(W, H, r)
@@ -83,7 +83,7 @@ export class Backdrop {
     if (!g) return
     g.drawImage(this.base, 0, 0)
 
-    // Atardecer: un tinte cálido cuya intensidad depende del escalón.
+    // Dusk: a warm tint whose strength depends on the step.
     const dusk = (this.duskStep / DUSK_STEPS) * 0.6
     if (dusk > 0.01) {
       g.scale(r, r)
@@ -96,8 +96,8 @@ export class Backdrop {
     c.toBlob((blob) => {
       if (!blob || this.disposed) return
       const url = URL.createObjectURL(blob)
-      // Decodificar antes de cambiar: si se pone una imagen sin decodificar, el
-      // navegador muestra un instante el fondo liso (un destello).
+      // Decode before swapping: if an undecoded image is set, the browser
+      // shows the plain background for an instant (a flash).
       const img = new Image()
       img.src = url
       img
@@ -108,13 +108,13 @@ export class Backdrop {
           const old = this.url
           this.url = url
           this.el.style.backgroundImage = `url("${url}")`
-          // Liberar la imagen anterior cuando la nueva ya está puesta.
+          // Release the previous image once the new one is in place.
           if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000)
         })
     }, 'image/png')
   }
 
-  /** La parte fija del fondo: solo cambia con el tamaño de la ventana. */
+  /** The fixed part of the backdrop: it only changes with the window size. */
   private buildBase(W: number, H: number, r: number): HTMLCanvasElement | null {
     const c = document.createElement('canvas')
     c.width = Math.round(W * r)
@@ -123,13 +123,13 @@ export class Backdrop {
     if (!g) return null
     g.scale(r, r)
 
-    // Papel: base y dos aguadas tibias.
+    // Paper: base and two warm washes.
     g.fillStyle = '#f2ece0'
     g.fillRect(0, 0, W, H)
     radial(g, W * 0.3, H * 0.25, Math.max(W, H) * 0.75, 'rgba(248, 244, 234, 1)', 'rgba(248, 244, 234, 0)')
     radial(g, W * 0.85, H * 0.9, Math.max(W, H) * 0.65, 'rgba(232, 220, 198, 1)', 'rgba(232, 220, 198, 0)')
 
-    // Marca de agua: enorme, apenas girada y casi invisible, como una filigrana.
+    // Watermark: huge, barely rotated and almost invisible, like a filigree.
     if (this.watermark) {
       const ww = Math.max(W * 1.3, H * 2)
       const wh = ww * (this.watermark.naturalHeight / this.watermark.naturalWidth || 0.576)
@@ -141,10 +141,10 @@ export class Backdrop {
       g.restore()
     }
 
-    // Óxido en los bordes.
+    // Rust at the edges.
     if (this.foxing) g.drawImage(this.foxing, 0, 0, W, H)
 
-    // Viñeta: los bordes del papel, más tostados.
+    // Vignette: the paper edges, more toasted.
     const vr = Math.hypot(W, H) / 2
     const vg = g.createRadialGradient(W / 2, H * 0.48, vr * 0.52, W / 2, H * 0.48, vr)
     vg.addColorStop(0, 'rgba(110, 82, 48, 0)')
@@ -152,7 +152,7 @@ export class Backdrop {
     g.fillStyle = vg
     g.fillRect(0, 0, W, H)
 
-    // Marcas de corte en las esquinas, como en una lámina impresa.
+    // Crop marks in the corners, as on a printed plate.
     g.strokeStyle = 'rgba(30, 26, 22, 0.32)'
     g.lineWidth = 1
     const m = 14.5

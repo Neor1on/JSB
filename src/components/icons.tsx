@@ -15,7 +15,7 @@ const base = (p: P): P => ({
   ...p,
 })
 
-/** Logotipo: un trazo que se abre en senderos curvos. */
+/** Logo: a stroke that opens into curved paths. */
 export const LogoMark = (p: P) => (
   <svg {...base(p)}>
     <path d="M2 12h5" />
@@ -68,7 +68,7 @@ export const PlayIcon = (p: P) => (
   </svg>
 )
 
-/** Volver al presente: un punto dentro de un círculo. */
+/** Back to the present: a dot inside a circle. */
 export const PresentIcon = (p: P) => (
   <svg {...base(p)}>
     <circle cx="12" cy="12" r="7.5" />
@@ -103,7 +103,7 @@ export const SoundOffIcon = (p: P) => (
   </svg>
 )
 
-/** Teoría: un trazo que se ramifica dos veces. */
+/** Theory: a stroke that branches twice. */
 export const TheoryIcon = (p: P) => (
   <svg {...base(p)}>
     <path d="M3 12h4" />
@@ -113,7 +113,7 @@ export const TheoryIcon = (p: P) => (
   </svg>
 )
 
-/** Sendero al azar: un dado. */
+/** Random path: a die. */
 export const DiceIcon = (p: P) => (
   <svg {...base(p)}>
     <rect x="4.5" y="4.5" width="15" height="15" rx="3.5" />
@@ -130,7 +130,7 @@ export const SearchIcon = (p: P) => (
   </svg>
 )
 
-/** Lógica: el cuantificador universal. */
+/** Logic: the universal quantifier. */
 export const LogicIcon = (p: P) => (
   <svg {...base(p)}>
     <path d="M5 4.5l7 15 7-15" />

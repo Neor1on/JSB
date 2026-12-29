@@ -1,32 +1,32 @@
 /**
- * Paisaje sonoro opcional, sintetizado en el navegador (sin archivos).
+ * Optional soundscape, synthesised in the browser (no audio files).
  *
- * - Un tono de Shepard–Risset: varias senoidales separadas por octavas con un
- *   volumen en forma de campana. Al desplazarlas todas a la vez, la que sale por
- *   arriba reaparece por abajo sin que se note, y el oído percibe un ascenso (o
- *   descenso) sin fin. Su altura sigue al zoom: acercarse sube, alejarse baja,
- *   y nunca se llega a un extremo, como en el jardín.
- * - Ecos de fondo: una reverberación larga y un retardo que rebota entre los dos
- *   canales, por donde pasa todo el sonido.
- * - En cada decisión cruzada, una nota pentatónica lejana que se pierde en los ecos,
- *   en guiño a la música china que oye Yu Tsun.
- * - En pausa (cámara quieta), el tono infinito se sostiene en la altura en la que
- *   quedó y sobre él aparece una quinta tenue y notas pentatónicas lentas,
- *   construidas desde esa misma altura. Al volver a moverse, la capa de pausa se
- *   retira y el tono retoma su ascenso o descenso desde donde estaba.
+ * - A Shepard–Risset tone: several sine waves an octave apart under a
+ *   bell-shaped volume. Shifting them all at once, the one leaving at the top
+ *   reappears at the bottom unnoticed, and the ear perceives an endless ascent
+ *   (or descent). Its pitch follows the zoom: zooming in rises, zooming out
+ *   falls, and no end is ever reached, as in the garden.
+ * - Background echoes: a long reverb and a delay bouncing between the two
+ *   channels, which all the sound goes through.
+ * - At each decision crossed, a distant pentatonic note that fades into the
+ *   echoes, a nod to the Chinese music Yu Tsun hears.
+ * - When paused (camera still), the endless tone holds the pitch it reached and
+ *   a faint fifth and slow pentatonic notes appear over it, built from that same
+ *   pitch. When moving again, the pause layer withdraws and the tone resumes its
+ *   ascent or descent from where it was.
  */
 const VOICES = 8
-const F_MIN = 27.5 // la0: la voz más grave
-const CENTER = 3.4 // centro de la campana, en octavas sobre F_MIN (~290 Hz)
+const F_MIN = 27.5 // A0: the lowest voice
+const CENTER = 3.4 // centre of the bell, in octaves above F_MIN (~290 Hz)
 const SIGMA = 1.1
-/** Log-zoom (natural) que corresponde a una octava: aproximadamente una decisión. */
+/** Natural log-zoom matching one octave: roughly one decision. */
 const LN_PER_OCTAVE = 3.7
 const DRONE_LEVEL = 0.05
 
 const PENTATONIC = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3]
-const NOTE_BASE = 293.66 // re4
+const NOTE_BASE = 293.66 // D4
 const MIN_NOTE_GAP_S = 0.6
-/** Volumen de la quinta sostenida en pausa, relativo a las voces del tono infinito. */
+/** Volume of the fifth held while paused, relative to the voices of the endless tone. */
 const HOLD_LEVEL = 0.35
 
 export class Soundscape {
@@ -69,7 +69,7 @@ export class Soundscape {
     }, 2500)
   }
 
-  /** Actualiza la altura del tono infinito según el aumento total (log natural). */
+  /** Updates the pitch of the endless tone from the total magnification (natural log). */
   update(logZoom: number) {
     this.logZoom = logZoom
     const ctx = this.ctx
@@ -77,8 +77,8 @@ export class Soundscape {
     const t = ctx.currentTime
     const shift = logZoom / LN_PER_OCTAVE
     for (let i = 0; i < VOICES; i++) {
-      // Posición en octavas, envuelta en [0, VOICES): al envolver, la voz salta de
-      // un extremo al otro justo cuando su volumen es prácticamente nulo.
+      // Position in octaves, wrapped into [0, VOICES): on wrapping, the voice jumps
+      // from one end to the other just when its volume is practically zero.
       const pos = (((i + shift) % VOICES) + VOICES) % VOICES
       const freq = F_MIN * 2 ** pos
       const gain = Math.exp(-((pos - CENTER) ** 2) / (2 * SIGMA * SIGMA))
@@ -92,8 +92,8 @@ export class Soundscape {
   }
 
   /**
-   * La altura actual del tono infinito, llevada a una octava media (220–440 Hz):
-   * la tónica de la que nace la música de pausa.
+   * The current pitch of the endless tone, brought to a middle octave
+   * (220–440 Hz): the tonic the pause music grows from.
    */
   private rootFreq() {
     const shift = this.logZoom / LN_PER_OCTAVE
@@ -101,7 +101,7 @@ export class Soundscape {
     return F_MIN * 2 ** (3 + frac)
   }
 
-  /** La cámara se mueve o queda quieta: entra o sale la capa de pausa. */
+  /** The camera moves or stands still: the pause layer comes in or out. */
   setMoving(moving: boolean) {
     this.moving = moving
     const ctx = this.ctx
@@ -120,7 +120,7 @@ export class Soundscape {
     this.pauseTimer = window.setTimeout(loop, 1600)
   }
 
-  /** Una nota de la escala pentatónica sobre la tónica actual, lenta y en los ecos. */
+  /** A note of the pentatonic scale over the current tonic, slow and in the echoes. */
   private pauseNote() {
     const ctx = this.ctx
     if (!ctx || !this.enabled || !this.bus || this.moving) return
@@ -133,7 +133,7 @@ export class Soundscape {
     env.gain.exponentialRampToValueAtTime(0.03, now + 0.6)
     env.gain.exponentialRampToValueAtTime(0.0001, now + 6)
     env.connect(this.bus)
-    // Dos senoidales apenas desafinadas: un batido lento, como una cuerda que vibra.
+    // Two slightly detuned sine waves: a slow beat, like a vibrating string.
     for (const detune of [-4, 4]) {
       const osc = ctx.createOscillator()
       osc.type = 'sine'
@@ -145,7 +145,7 @@ export class Soundscape {
     }
   }
 
-  /** Una nota lejana al cruzar una decisión: aguda hacia el futuro, grave hacia el pasado. */
+  /** A distant note when crossing a decision: high towards the future, low towards the past. */
   note(direction: number) {
     const ctx = this.ctx
     if (!ctx || !this.enabled || !this.bus) return
@@ -172,21 +172,21 @@ export class Soundscape {
     const ctx = new AudioContext()
     this.ctx = ctx
 
-    // Bus de efectos: todo pasa por aquí antes de salir.
+    // Effects bus: everything goes through here before leaving.
     const bus = ctx.createGain()
     bus.gain.value = 1
     const dry = ctx.createGain()
     dry.gain.value = 0.35
     bus.connect(dry).connect(ctx.destination)
 
-    // Reverberación larga: respuesta al impulso de ruido con caída exponencial.
+    // Long reverb: impulse response of noise with exponential decay.
     const reverb = ctx.createConvolver()
     reverb.buffer = impulse(ctx, 7, 2.6)
     const wet = ctx.createGain()
     wet.gain.value = 0.7
     bus.connect(reverb).connect(wet).connect(ctx.destination)
 
-    // Ecos que rebotan entre izquierda y derecha, cada vez más apagados.
+    // Echoes bouncing between left and right, ever more muffled.
     const merger = ctx.createChannelMerger(2)
     const left = ctx.createDelay(2)
     const right = ctx.createDelay(2)
@@ -210,7 +210,7 @@ export class Soundscape {
     merger.connect(reverb)
     merger.connect(ctx.destination)
 
-    // Voces del tono infinito, con un filtro suave y una respiración lenta.
+    // Voices of the endless tone, with a soft filter and a slow breath.
     const drone = ctx.createGain()
     drone.gain.value = 0
     const soft = ctx.createBiquadFilter()
@@ -238,7 +238,7 @@ export class Soundscape {
       this.positions.push(i)
     }
 
-    // Quinta sostenida de la capa de pausa (silenciosa mientras la cámara se mueve).
+    // Held fifth of the pause layer (silent while the camera moves).
     const holdGain = ctx.createGain()
     holdGain.gain.value = 0
     const hold = ctx.createOscillator()

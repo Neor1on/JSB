@@ -1,11 +1,11 @@
 import { FAN_BOUNDS, beginFrame, childSeedOf, tryGetFan, type Fan, type FanPath } from './fan'
 import { smoothstep } from './random'
 
-/** Contexto 2D de un lienzo común o de un OffscreenCanvas (dentro de un Worker). */
+/** 2D context of an ordinary canvas or an OffscreenCanvas (inside a Worker). */
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
 
-/** Crea un lienzo auxiliar: OffscreenCanvas si existe (en un Worker es la única opción). */
+/** Creates a helper canvas: OffscreenCanvas when available (inside a Worker it is the only option). */
 export function makeCanvas(w: number, h: number): AnyCanvas {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h)
   const c = document.createElement('canvas')
@@ -22,32 +22,32 @@ export interface Viewport {
 
 export interface DrawBase {
   seed: number
-  /** Posición en pantalla (px CSS) del nodo de entrada del abanico base. */
+  /** Screen position (CSS px) of the base fan's entry node. */
   ox: number
   oy: number
-  /** Altura en pantalla (px CSS) del abanico base. */
+  /** Screen height (CSS px) of the base fan. */
   S: number
-  /** Decisiones ya cruzadas: qué sendero se tomó y cuánta tinta conservan los otros. */
+  /** Decisions already crossed: which path was taken and how much ink the others keep. */
   chain?: Array<{ seed: number; index: number; fade: number }>
-  /** Nivel (decisiones desde el presente) del abanico base: elige la etapa de la vida de los textos. */
+  /** Level (decisions from the present) of the base fan: picks the life stage of the texts. */
   level?: number
 }
 
-/** Límites de detalle por cuadro, que ajusta el control de calidad. */
+/** Per-frame detail limits, set by the quality control. */
 export interface DetailBudget {
-  /** Máximo de senderos dibujados por cuadro. */
+  /** Maximum paths drawn per frame. */
   paths: number
-  /** Tamaño mínimo (px) de un abanico para dibujarlo. */
+  /** Minimum size (px) of a fan for it to be drawn. */
   minFan: number
-  /** Abanicos nuevos que se pueden generar en este cuadro. */
+  /** New fans that may be generated this frame. */
   newFans: number
 }
 
-/** Aspecto de un jardín: el principal o el fantasma del fondo. */
+/** Look of a garden: the main one or the background ghost. */
 export interface InkStyle {
   far: [number, number, number]
   near: [number, number, number]
-  /** Multiplicador del grosor del trazo. */
+  /** Stroke width multiplier. */
   width: number
   labels: boolean
 }
@@ -55,27 +55,27 @@ export interface InkStyle {
 export const MAIN_INK: InkStyle = { far: [132, 110, 84], near: [30, 26, 22], width: 1, labels: true }
 
 /**
- * El sendero de una vida: una decisión por etapa. El primero se dibuja en
- * tinta roja, como la rubricación de los manuscritos; el segundo (otro nombre
- * o una vida alternativa), en azul de tinta ferrogálica.
+ * The path of a life: one decision per stage. The first is drawn in red ink,
+ * like the rubrication of manuscripts; the second (another name or an
+ * alternative life), in iron-gall blue.
  */
 export interface Trail {
-  /** El nombre, tal como se va a mostrar. */
+  /** The name, as it will be shown. */
   label: string
   color: string
-  /** Para cada decisión del sendero (por semilla): su número y la rama tomada. */
+  /** For each decision of the path (by seed): its number and the branch taken. */
   steps: Map<number, { step: number; index: number }>
-  /** Semilla de la decisión de destino. */
+  /** Seed of the destination decision. */
   dest: number
   total: number
 }
 
-/** Opciones de una decisión de los senderos marcados: cada una sobre su rama. */
+/** Options of a decision of the marked paths: each one on its branch. */
 export type TrailOptions = Map<number, { index: number; text: string }[]>
 
-/** Tinta roja de rubricación para el primer sendero. */
+/** Rubrication red for the first path. */
 export const RUBRIC = 'rgb(168, 58, 34)'
-/** Azul de tinta ferrogálica para el segundo. */
+/** Iron-gall blue for the second. */
 export const IRON_GALL = 'rgb(46, 74, 112)'
 const TRAIL_FONT = 'italic 13.5px "EB Garamond", Georgia, serif'
 const TRAIL_WIDTH = 1.7
@@ -95,23 +95,23 @@ interface QueueItem {
   oy: number
   S: number
   alpha: number
-  /** Nivel de la decisión respecto del presente. */
+  /** Level of the decision relative to the present. */
   level: number
 }
 
 const MARGIN = 24
 const LABEL_FONT = 'italic 14px "EB Garamond", Georgia, serif'
 const MAX_LABELS = 3
-/** Por encima de este tamaño (px), una curva se recorta a la pantalla antes de trazarla. */
+/** Above this size (px), a curve is clipped to the screen before stroking. */
 const CLIP_EXTENT = 2400
 const TONES = 32
-/** Grosor relativo de cada tramo: el pincel nace grueso en el nodo y se afina. */
+/** Relative width of each segment: the brush is born thick at the node and tapers. */
 const TAPER = [1.75, 1.35, 1.0, 0.68]
 
 /**
- * Pasadas de pincel. En los abanicos grandes, cuatro trazos (uno por tramo, cada
- * uno más fino): el pincel que se afina. En los medianos, un solo trazo con el
- * grosor promedio: a ese tamaño la diferencia no se ve y cuesta cuatro veces menos.
+ * Brush passes. On large fans, four strokes (one per segment, each thinner):
+ * the tapering brush. On medium ones, a single stroke with the average width:
+ * at that size the difference is invisible and it costs four times less.
  */
 interface Pass {
   width: number
@@ -119,43 +119,43 @@ interface Pass {
 }
 const TAPER_PASSES: readonly Pass[] = TAPER.map((width, i) => ({ width, segs: [i] }))
 const SIMPLE_PASSES: readonly Pass[] = [{ width: 1.18, segs: [0, 1, 2, 3] }]
-/** Desde este tamaño (px) se usa el pincel completo de cuatro grosores. */
+/** From this size (px) the full four-width brush is used. */
 const FULL_BRUSH_PX = 180
 
 /**
- * Sellos: un abanico chico se dibuja una sola vez como imagen y después se
- * estampa con drawImage, que es mucho más barato que trazar sus ~30 curvas en
- * cada cuadro. Se guarda uno por abanico y por «escalón» de tamaño (cada 16 %),
- * con su geometría real, así que no hay saltos al pasar de sello a trazo.
+ * Stamps: a small fan is drawn once as an image and then stamped with
+ * drawImage, which is far cheaper than stroking its ~30 curves every frame. One
+ * is kept per fan and per size "step" (every 16 %), with its real geometry, so
+ * there are no jumps when switching from stamp to stroke.
  */
 const SPRITE_MAX_PX = 64
 const SPRITE_STEP = Math.log(1.16)
 const SPRITE_LIMIT = 500
-/** Sellos nuevos por cuadro: el resto se traza normal y se sella en cuadros siguientes. */
+/** New stamps per frame: the rest are stroked normally and stamped in later frames. */
 const SPRITES_PER_FRAME = 36
 const SPRITE_PAD = 3
 
 interface Sprite {
   canvas: AnyCanvas
-  /** Tamaño nominal del abanico sellado (px CSS). */
+  /** Nominal size of the stamped fan (CSS px). */
   S: number
-  /** Posición del nodo dentro del sello y tamaño del sello (px CSS). */
+  /** Position of the node inside the stamp, and stamp size (CSS px). */
   ax: number
   ay: number
   w: number
   h: number
 }
 
-/** Umbral de aparición de cada sendero según su rango y el tamaño del abanico en pantalla. */
+/** Appearance threshold of each path according to its rank and the fan's on-screen size. */
 function rankAlpha(rank: number, h: number): number {
   const k = rank + 1
   return smoothstep(2.1 * k, 3.8 * k, h)
 }
 
 /**
- * Dibuja el jardín de lo más grande a lo más chico (recorrido en anchura) hasta
- * agotar el presupuesto del cuadro. Así, si el equipo no da abasto, lo que se
- * pierde es el detalle diminuto del fondo y nunca la estructura principal.
+ * Draws the garden from largest to smallest (breadth-first) until the frame
+ * budget runs out. So, if the machine cannot keep up, what is lost is the tiny
+ * background detail and never the main structure.
  */
 export class GardenRenderer {
   private labels: Label[] = []
@@ -172,25 +172,26 @@ export class GardenRenderer {
   private spriteDpr = 0
   private spriteBudget = 0
   /**
-   * Frase de una decisión según su semilla y su nivel (la base de textos de la
-   * vida). Si no se define, se usan los fragmentos fijos.
+   * Sentence of a decision from its seed and level (the life-text bank). If
+   * unset, decisions show no sentence.
    */
   fragmentFor: ((seed: number, level: number) => string) | null = null
-  /** Sellos para abanicos chicos (en WebGL no hacen falta: la GPU dibuja todo). */
+  /** Word shown next to a marked path's last node. */
+  endWord = 'fin'
+  /** Stamps for small fans (not needed with WebGL: the GPU draws everything). */
   useSprites = true
-  /** Nivel del abanico que se está dibujando (lo hereda cada hijo, +1). */
+  /** Level of the fan being drawn (each child inherits it, +1). */
   private curLevel = 0
-  /** Diagnóstico del último cuadro. */
+  /** Diagnostics of the last frame. */
   stats = { fans: 0, paths: 0, skipped: 0, stamped: 0, sprites: 0 }
-  /** Quedaron abanicos por generar: hay que volver a dibujar el próximo cuadro. */
+  /** Fans were left to generate: the next frame must be drawn again. */
   pending = false
 
   constructor(
     private ctx: Ctx2D,
     private style: InkStyle = MAIN_INK,
-    private fragments: readonly string[] = [],
   ) {
-    // La tinta se aclara con la distancia: paleta precalculada de lejos a cerca.
+    // Ink lightens with distance: a precomputed palette from far to near.
     this.tones = Array.from({ length: TONES }, (_, i) => {
       const t = i / (TONES - 1)
       const c = style.far.map((f, j) => Math.round(f + (style.near[j] - f) * t))
@@ -203,12 +204,12 @@ export class GardenRenderer {
     this.trailOptions = options
   }
 
-  /** Si la decisión pertenece a algún sendero marcado (o es su destino). */
+  /** Whether the decision belongs to some marked path (or is its destination). */
   private onTrail(seed: number) {
     return this.trails.some((t) => t.steps.has(seed) || t.dest === seed)
   }
 
-  /** Si la decisión pertenece al sendero `which`: su paso (1…total), o null. */
+  /** Whether the decision belongs to path `which`: its step (1…total), or null. */
   trailStepOf(seed: number, which = 0): { step: number; total: number; dest: boolean } | null {
     const t = this.trails[which]
     if (!t) return null
@@ -230,7 +231,7 @@ export class GardenRenderer {
     this.chain = base.chain ?? []
     this.spriteBudget = SPRITES_PER_FRAME
     if (vp.dpr !== this.spriteDpr) {
-      // Otra resolución: los sellos viejos se verían borrosos o enormes.
+      // A different resolution: old stamps would look blurry or huge.
       for (const sp of this.sprites.values()) this.spritePool.push(sp.canvas)
       this.sprites.clear()
       this.spriteDpr = vp.dpr
@@ -273,7 +274,7 @@ export class GardenRenderer {
     this.stats.sprites = this.sprites.size
   }
 
-  /** Dibuja un abanico, encola sus hijos visibles y devuelve cuántos senderos trazó. */
+  /** Draws a fan, queues its visible children and returns how many paths it stroked. */
   private drawFan(
     seed: number,
     ox: number,
@@ -283,8 +284,8 @@ export class GardenRenderer {
     minFan: number,
     push: (seed: number, ox: number, oy: number, S: number, alpha: number) => void,
   ): number {
-    // Los abanicos diminutos se dibujan algo ampliados para que se lean como
-    // pinceles; la ampliación desaparece de forma continua al acercarse.
+    // Tiny fans are drawn slightly enlarged so they read as brushstrokes; the
+    // enlargement fades out continuously when zooming in.
     S *= 1 + 0.85 * (1 - smoothstep(6, 48, S))
     const h = S
     if (h < minFan || alphaMul < 0.01) return 0
@@ -323,8 +324,8 @@ export class GardenRenderer {
       if (a > 0) drawn++
     }
 
-    // Si esta decisión ya se cruzó, el sendero tomado conserva su tinta y los
-    // demás se destiñen (y con ellos, todo lo que crece a partir de ellos).
+    // If this decision was already crossed, the path taken keeps its ink and the
+    // rest fade (and with them, everything growing from them).
     let chosen = -1
     let dim = 1
     for (const c of this.chain) {
@@ -336,7 +337,7 @@ export class GardenRenderer {
     }
     const pathDim = (i: number) => (i === chosen || chosen < 0 ? 1 : dim)
 
-    // Abanico chico y sin marcas especiales: se estampa su sello.
+    // Small fan with no special marks: its stamp is used.
     if (
       this.useSprites &&
       h < SPRITE_MAX_PX &&
@@ -357,8 +358,8 @@ export class GardenRenderer {
     }
     const passes = h < FULL_BRUSH_PX ? SIMPLE_PASSES : TAPER_PASSES
 
-    // ¿Esta decisión pertenece a un sendero marcado? Su rama tomada va en color y
-    // se dibuja aunque el abanico sea diminuto: el hilo se sigue desde lejos.
+    // Does this decision belong to a marked path? Its branch taken goes in colour
+    // and is drawn even if the fan is tiny: the thread can be followed from afar.
     const marks: { index: number; color: string }[] = []
     for (const t of this.trails) {
       const st = t.steps.get(seed)
@@ -372,7 +373,7 @@ export class GardenRenderer {
       }
     }
 
-    // Senderos totalmente visibles: un trazo por grosor y por abanico.
+    // Fully visible paths: one stroke per width and per fan.
     if (full > 0) {
       ctx.globalAlpha = fanAlpha * dim
       for (const pass of passes) {
@@ -387,7 +388,7 @@ export class GardenRenderer {
       }
     }
 
-    // El sendero tomado y los que están apareciendo: cada uno con su opacidad.
+    // The path taken and those appearing: each with its own opacity.
     for (const p of fan.paths) {
       const a = alphas[p.index]
       if (a <= 0 || isMarked(p.index) || (a >= 0.999 && p.index !== chosen)) continue
@@ -400,9 +401,9 @@ export class GardenRenderer {
       }
     }
 
-    // Los senderos marcados, en su tinta y algo más gruesos. Si los dos toman la
-    // misma rama, el segundo va debajo, más ancho: se ve como un filete azul a
-    // los lados del rojo.
+    // The marked paths, in their ink and slightly thicker. If both take the same
+    // branch, the second goes underneath, wider: it shows as a blue fillet on
+    // either side of the red.
     if (marks.length > 0) {
       const tone = ctx.strokeStyle
       ctx.globalAlpha = Math.min(1, smoothstep(minFan, minFan + 4, h) * 1.2) * 0.95
@@ -422,7 +423,7 @@ export class GardenRenderer {
     }
     if (this.onTrail(seed)) this.markTrailNode(seed, fan, ox, oy, S)
 
-    // Mancha de tinta donde nace la decisión, como si el pincel se apoyara.
+    // Ink blot where the decision is born, as if the brush rested there.
     if (h > 22 && ox > -MARGIN && ox < W + MARGIN && oy > -MARGIN && oy < H + MARGIN) {
       const r = lw * TAPER[0] * 0.95 + Math.min(4.5, h * 0.005)
       const rot = ((seed & 255) / 255) * Math.PI
@@ -440,7 +441,7 @@ export class GardenRenderer {
 
     if (this.style.labels) this.collectLabel(fan, ox, oy, S, alphaMul)
 
-    // Cada sendero desemboca en un abanico igual al primero, más pequeño.
+    // Each path flows into a fan like the first, only smaller.
     for (const p of fan.paths) {
       const a = alphas[p.index]
       if (a <= 0.02) continue
@@ -460,15 +461,15 @@ export class GardenRenderer {
   }
 
   /**
-   * Estampa el sello del abanico (creándolo si hace falta y queda presupuesto).
-   * Devuelve false si no pudo: entonces el abanico se traza de la forma normal.
+   * Stamps the fan's image (creating it if needed and budget remains).
+   * Returns false if it could not: then the fan is stroked the normal way.
    */
   private stamp(seed: number, fan: Fan, ox: number, oy: number, h: number, alpha: number): boolean {
     const step = Math.round(Math.log(h) / SPRITE_STEP)
     const key = seed * 128 + (step & 127)
     let sp = this.sprites.get(key)
     if (sp) {
-      // Uso reciente: al final del Map (los primeros son los más viejos).
+      // Recent use: at the end of the Map (the first ones are the oldest).
       this.sprites.delete(key)
       this.sprites.set(key, sp)
     } else {
@@ -488,7 +489,7 @@ export class GardenRenderer {
     return true
   }
 
-  /** Dibuja un abanico una vez, a tamaño nominal, en un lienzo propio. */
+  /** Draws a fan once, at nominal size, on its own canvas. */
   private makeSprite(seed: number, fan: Fan, S: number): Sprite {
     const dpr = this.spriteDpr || 1
     const ax = SPRITE_PAD
@@ -498,7 +499,7 @@ export class GardenRenderer {
     const pw = Math.ceil(w * dpr)
     const ph = Math.ceil(hh * dpr)
     const canvas = this.spritePool.pop() ?? makeCanvas(pw, ph)
-    canvas.width = pw // reasignar el tamaño también lo limpia
+    canvas.width = pw // reassigning the size also clears it
     canvas.height = ph
     const c = canvas.getContext('2d') as Ctx2D
     c.setTransform(dpr, 0, 0, dpr, ax * dpr, ay * dpr)
@@ -524,7 +525,7 @@ export class GardenRenderer {
       c.stroke()
     }
     if (S > 22) {
-      // La mancha de tinta del nodo, igual que en el trazo directo.
+      // The node's ink blot, as in direct stroking.
       const r = lw * TAPER[0] * 0.95 + Math.min(4.5, S * 0.005)
       const rot = ((seed & 255) / 255) * Math.PI
       const aspect = 0.62 + (((seed >>> 8) & 255) / 255) * 0.4
@@ -537,7 +538,7 @@ export class GardenRenderer {
     return { canvas, S, ax, ay, w, h: hh }
   }
 
-  /** La curva en S recorre desde el nodo hasta su altura: se ve si cualquier tramo entra en pantalla. */
+  /** The S-curve runs from the node to its height: it is visible if any segment enters the screen. */
   private pathVisible(oy: number, dy: number, half: number): boolean {
     const top = oy + Math.min(0, dy) - half
     const bottom = oy + Math.max(0, dy) + half
@@ -549,7 +550,7 @@ export class GardenRenderer {
     let x0 = ox
     let y0 = oy
     if (s > 0) {
-      const j = s * 6 - 2 // fin del tramo anterior
+      const j = s * 6 - 2 // end of the previous segment
       x0 = ox + g[j] * S
       y0 = oy + g[j + 1] * S
     }
@@ -568,11 +569,11 @@ export class GardenRenderer {
   }
 
   /**
-   * Traza una cúbica recortada a la pantalla. Una curva de un abanico muy
-   * ampliado puede medir millones de píxeles; el navegador la subdivide según su
-   * largo total aunque solo se vea un fragmento, y eso congela el cuadro. Por eso
-   * las curvas enormes se parten (de Casteljau) y solo se trazan los trozos cuya
-   * envolvente toca la pantalla.
+   * Strokes a cubic clipped to the screen. A curve of a highly magnified fan can
+   * measure millions of pixels; the browser subdivides it by its total length
+   * even if only a fragment is visible, and that freezes the frame. So huge
+   * curves are split (de Casteljau) and only the pieces whose hull touches the
+   * screen are stroked.
    */
   private traceCubic(
     x0: number, y0: number, x1: number, y1: number,
@@ -603,9 +604,9 @@ export class GardenRenderer {
   }
 
   /**
-   * Marca una decisión de los senderos: un anillo en el nodo, un rótulo con el
-   * nombre y el paso, y cada opción sobre su rama. Las opciones tomadas van en
-   * la tinta de su sendero; las demás, en tinta común.
+   * Marks a decision of the paths: a ring on the node, a label with the name
+   * and step, and each option on its branch. Options taken go in their path's
+   * ink; the rest in ordinary ink.
    */
   private markTrailNode(seed: number, fan: Fan, ox: number, oy: number, S: number) {
     const { ctx } = this
@@ -615,7 +616,7 @@ export class GardenRenderer {
     const here = this.trails.filter((t) => t.steps.has(seed) || t.dest === seed)
     if (here.length === 0) return
 
-    // Anillo y rótulo en el nodo (solo si el nodo está a la vista).
+    // Ring and label on the node (only if the node is in view).
     if (ox > -MARGIN && ox < W + MARGIN && oy > -MARGIN && oy < H + MARGIN) {
       const r = 2.6 + Math.min(5, h * 0.008)
       ctx.globalAlpha = smoothstep(10, 30, h) * 0.9
@@ -632,7 +633,7 @@ export class GardenRenderer {
         here.forEach((t, k) => {
           const step = t.steps.get(seed)?.step
           this.trailLabels.push({
-            text: step ? `«${t.label}» · ${step}/${t.total}` : `«${t.label}» · fin`,
+            text: step ? `${t.label} · ${step}/${t.total}` : `${t.label} · ${this.endWord}`,
             x: ox + r + 7,
             y: oy - r - 4 - k * 17,
             a: la * 0.95,
@@ -662,10 +663,10 @@ export class GardenRenderer {
     }
   }
 
-  /** Los fragmentos aparecen solo en una franja de escala: al acercarse, y se van al pasar de largo. */
+  /** Fragments appear only within a band of scale: when zooming in, and they leave when passed. */
   private collectLabel(fan: Fan, ox: number, oy: number, S: number, alphaMul: number) {
-    if (!fan.fragment || this.fragments.length === 0) return
-    // Las decisiones del sendero buscado muestran sus propias elecciones.
+    if (!fan.fragment || !this.fragmentFor) return
+    // Decisions of the marked path show their own choices.
     if (this.onTrail(fan.seed)) return
     const h = S
     const a = smoothstep(460, 760, h) * (1 - smoothstep(2600, 4400, h)) * alphaMul * 0.66
@@ -675,9 +676,7 @@ export class GardenRenderer {
     const y = oy + ((p.y + p.y1) / 2) * S - 5
     if (x < -300 || x > this.vp.W + 20 || y < 60 || y > this.vp.H - 40) return
     this.labels.push({
-      text: this.fragmentFor
-        ? this.fragmentFor(fan.seed, this.curLevel)
-        : this.fragments[fan.fragment.text % this.fragments.length],
+      text: this.fragmentFor(fan.seed, this.curLevel),
       x,
       y,
       a,
@@ -697,8 +696,8 @@ export class GardenRenderer {
         ctx.fillText(l.text, l.x, l.y)
       }
     }
-    // Los rótulos del sendero buscado van aparte: siempre se muestran, con un halo
-    // color papel para que se lean sobre las líneas.
+    // The marked path's labels go apart: always shown, with a paper-coloured
+    // halo so they read over the lines.
     if (this.trailLabels.length > 0) {
       ctx.font = TRAIL_FONT
       ctx.lineJoin = 'round'

@@ -1,23 +1,31 @@
 import { useEffect, useRef } from 'react'
 import { createEngine, type EngineHandle } from '../engine/EngineClient'
 import type { CoreEvent } from '../engine/GardenCore'
-import { FRAGMENTS } from '../content'
+import type { Lang } from '../i18n'
 
 interface Props {
+  /** Initial language (later changes go through the engine's API). */
+  lang: Lang
+  /** Accessible description of the drawing. */
+  label: string
   onEvent: (e: CoreEvent) => void
   autoEnabled: boolean
   onReady: (engine: EngineHandle | null) => void
 }
 
 /**
- * Tres capas: el jardín de fondo (a baja resolución), el jardín principal y las
- * luciérnagas. Los lienzos se crean en cada montaje porque, una vez cedidos al
- * Worker (transferControlToOffscreen), no se pueden volver a ceder.
+ * Three layers: the background garden (at low resolution), the main garden and
+ * the fireflies. The canvases are created on each mount because, once handed
+ * to the Worker (transferControlToOffscreen), they cannot be handed over again.
  */
-export function GardenCanvas({ onEvent, autoEnabled, onReady }: Props) {
+export function GardenCanvas({ lang, label, onEvent, autoEnabled, onReady }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const onEventRef = useRef(onEvent)
   onEventRef.current = onEvent
+  const mainRef = useRef<HTMLCanvasElement | null>(null)
+  useEffect(() => {
+    mainRef.current?.setAttribute('aria-label', label)
+  }, [label])
 
   useEffect(() => {
     const host = hostRef.current
@@ -35,13 +43,11 @@ export function GardenCanvas({ onEvent, autoEnabled, onReady }: Props) {
       return c
     }
     const ghost = make('layer-ghost')
-    const main = make(
-      'layer-main',
-      'Fractal de decisiones: cada punto se abre en muchos senderos curvos y cada sendero vuelve a abrirse, sin principio ni final.',
-    )
+    const main = make('layer-main', label)
+    mainRef.current = main
     const motes = make('layer-motes')
 
-    const engine = createEngine({ ghost, main, motes }, FRAGMENTS, (e) => onEventRef.current(e), {
+    const engine = createEngine({ ghost, main, motes }, lang, (e) => onEventRef.current(e), {
       autoEnabled,
     })
     onReady(engine)
@@ -53,7 +59,7 @@ export function GardenCanvas({ onEvent, autoEnabled, onReady }: Props) {
       main.remove()
       motes.remove()
     }
-    // El motor se crea una sola vez por montaje; los cambios pasan por su API.
+    // The engine is created once per mount; changes go through its API.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

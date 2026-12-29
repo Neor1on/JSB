@@ -13,85 +13,88 @@ import {
   type Trail,
   type TrailOptions,
 } from './renderer'
+import type { Lang } from '../i18n'
 import {
   JOURNEY_STAGES,
   checkName,
   dilemmaFor,
-  journeyStep,
+  dilemmaOf,
   nameKey,
   optionBranches,
+  optionCount,
   pickFor,
   type JourneyStep,
 } from '../lifeDecisions'
 import { lifeFragment } from '../lifeTexts'
+import type { LifeError } from '../strings'
 import { GLStage, InkBatch, drawTexts, webglWorks, type TextOp } from './glInk'
 
 /**
- * Núcleo del jardín: cámara, deriva, re-anclaje, calidad adaptativa y dibujo.
- * No toca el DOM, así que puede correr dentro de un Web Worker (con
- * OffscreenCanvas) o, si el navegador no lo permite, en el hilo principal.
- * Se comunica hacia afuera solo con `emit` (eventos) y valores de retorno.
+ * The core of the garden: camera, drift, re-anchoring, adaptive quality and
+ * drawing. It does not touch the DOM, so it can run inside a Web Worker (with
+ * OffscreenCanvas) or, if the browser does not allow that, on the main thread.
+ * It talks to the outside only through `emit` (events) and return values.
  */
 
 export interface EngineStatus {
-  /** Decisiones recorridas desde el presente (negativo: hacia el pasado). */
+  /** Decisions travelled from the present (negative: towards the past). */
   level: number
-  /** log10 del aumento total respecto del presente. */
+  /** log10 of the total magnification relative to the present. */
   magnitude: number
-  /** Semilla de la decisión actual: su «folio» en el jardín. */
+  /** Seed of the current decision: its "folio" in the garden. */
   seed: number
-  /** En cuántos senderos se abre la decisión actual. */
+  /** How many paths the current decision opens into. */
   branches: number
-  /** Si la decisión actual pertenece al sendero buscado (paso, total, destino). */
+  /** Whether the current decision belongs to the marked path (step, total, destination). */
   trail: { step: number; total: number; dest: boolean } | null
 }
 
-/** Cuál de los dos senderos: 0 el primero (rojo), 1 el segundo (azul). */
+/** Which of the two paths: 0 the first (red), 1 the second (blue). */
 export type LifeSlot = 0 | 1
 
-/** Una vida marcada en el jardín: un nombre y, si es alternativa, qué respondió distinto. */
+/** A life marked in the garden: a name and, if alternative, what it answered differently. */
 interface Life {
   name: string
   key: string
-  /** Paso (1…6) → opción forzada. Vacío: la vida que el nombre elige solo. */
+  /** Step (1…6) → forced option. Empty: the life the name chooses on its own. */
   overrides: Map<number, number>
 }
 
-/** El resultado de marcar una vida, para la ficha. */
+/** The result of marking a life, for the card. */
 export interface LifeInfo {
   slot: LifeSlot
   name: string
-  /** Si es una vida alternativa del mismo nombre (desde qué paso), o null. */
+  /** Whether it is an alternative life of the same name (from which step), or null. */
   altFrom: number | null
   journey: JourneyStep[]
-  /** Índices (desde 1) de la rama tomada en cada decisión, a partir del presente. */
+  /** Indices (from 1) of the branch taken at each decision, starting from the present. */
   address: number[]
 }
 
-/** Resultado de buscar el sendero de un nombre (o de cruzarlo, o de una alternativa). */
+/** Result of searching a name's path (or crossing it, or branching an alternative). */
 export type SearchResult =
   | {
       ok: true
       life: LifeInfo
-      /** Primer paso en que las dos vidas toman ramas distintas (null: no hay dos, o coinciden en todo). */
+      /** First step where the two lives take different branches (null: there are not two, or they agree everywhere). */
       split: number | null
-      /** El presente está demasiado lejos: hay que volver antes (con un fundido) y llamar a `trailGo`. */
+      /** The present is too far away: go back first (with a fade) and then call `trailGo`. */
       far: boolean
-      /** El paso al que conviene ir. */
+      /** The step worth going to. */
       goTo: number
     }
-  | { ok: false; reason: string }
+  | { ok: false; reason: LifeError }
 
-/** Eventos que el núcleo emite hacia la interfaz. */
+/** Events the core emits towards the interface. */
 export type CoreEvent =
   | { type: 'status'; status: EngineStatus }
   | { type: 'auto'; enabled: boolean }
-  /** La deriva avanza de verdad (activada y sin que nadie la esté frenando). */
+  /** The drift is really moving (enabled and nobody holding it). */
   | { type: 'running'; running: boolean }
-  /** La cámara se está moviendo (zoom o desplazamiento), por la causa que sea. */
+  /** The camera is moving (zoom or shift), for whatever reason. */
   | { type: 'motion'; moving: boolean }
   | { type: 'interact' }
-  /** Qué capas tienen contenido (la interfaz oculta las vacías para no componerlas). */
+  /** Which layers have content (the interface hides empty ones so they are not composited). */
   | { type: 'layers'; ghost: boolean; motes: boolean }
 
 export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
@@ -104,46 +107,46 @@ export interface CoreCanvases {
 
 const MAIN_SEED = 0x1941
 const GHOST_SEED = 0x2b0d
-/** Paralaje del jardín de fondo respecto del principal. */
+/** Parallax of the background garden relative to the main one. */
 const GHOST_PARALLAX = 0.5
-/** El jardín de fondo se dibuja a baja resolución: el reescalado lo suaviza gratis. */
+/** The background garden is drawn at low resolution: upscaling softens it for free. */
 const GHOST_DPR = 0.5
-/** La instantánea del fondo cubre la pantalla más este margen por lado (fracción). */
+/** The background snapshot covers the screen plus this margin per side (fraction). */
 const GHOST_MARGIN = 0.25
 const GHOST_INK: InkStyle = { far: [200, 184, 158], near: [128, 112, 92], width: 2.2, labels: false }
 const GHOST_BUDGET: DetailBudget = { paths: 380, minFan: 4, newFans: 12 }
-/** Velocidad base de la deriva, en unidades de log-zoom por segundo (~12 s por decisión). */
+/** Base drift speed, in log-zoom units per second (~12 s per decision). */
 const LOG_SPEED = 0.3
 /**
- * Cuánto se orienta el zoom manual hacia donde continúa el fractal (0: nada,
- * 1: directo al nodo). «Levemente», por pedido: el cursor sigue mandando.
+ * How much manual zoom is steered towards where the fractal continues (0: not
+ * at all, 1: straight to the node). "Gently", as requested: the cursor stays in charge.
  */
 const ZOOM_STEER = 0.32
 const IDLE_RESUME_MS = 3500
 const START_DELAY_MS = 2400
-/** Más allá de esta distancia, volver al presente es un fundido y no un viaje. */
+/** Beyond this distance, returning to the present is a fade and not a trip. */
 const MAX_TRAVEL_LEVELS = 14
-/** Tras llegar a un sendero elegido (al azar o por búsqueda), la deriva espera un poco. */
+/** After arriving at a chosen path (random or searched), the drift waits a little. */
 const ARRIVAL_PAUSE_MS = 4500
-/** Sin movimiento de cámara durante este tiempo, se considera quieta. */
+/** With no camera motion for this long, it counts as still. */
 const STILL_AFTER_MS = 700
 /**
- * Con WebGL, la geometría del jardín principal se rearma como mucho una vez
- * cada tantos cuadros; en los intermedios la GPU solo la desliza y la escala.
+ * With WebGL, the main garden's geometry is rebuilt at most once every so many
+ * frames; in between, the GPU only slides and scales it.
  */
 const REUSE_FRAMES = 3
-/** Si la cámara se movió más que esto desde el último armado, se rearma ya. */
+/** If the camera moved more than this since the last build, rebuild now. */
 const REUSE_MAX_ZOOM = 0.04
 const REUSE_MAX_SHIFT = 0.03
 
 /**
- * Niveles de calidad, de más liviano a más detallado. El control adaptativo
- * mide el tiempo real entre cuadros y se mueve entre ellos.
+ * Quality levels, from lightest to most detailed. The adaptive control
+ * measures the real time between frames and moves among them.
  */
 interface Quality extends DetailBudget {
   dpr: number
   motes: number
-  /** Cada cuántos segundos se rehace la instantánea del jardín de fondo (0: apagado). */
+  /** How often (s) the background garden snapshot is redone (0: off). */
   ghostInterval: number
 }
 
@@ -156,9 +159,9 @@ const QUALITY: Quality[] = [
 ]
 
 /**
- * Zoom puro entre dos encuadres: existe un punto del mundo que queda fijo en la
- * pantalla y la escala avanza en espacio logarítmico, así la velocidad percibida
- * es constante.
+ * Pure zoom between two framings: there is a world point that stays fixed on
+ * screen and the scale advances in logarithmic space, so the perceived speed is
+ * constant.
  */
 function zoomInterp(A: Frame, B: Frame, t: number): Frame {
   const s = Math.exp(Math.log(A.s) + (Math.log(B.s) - Math.log(A.s)) * t)
@@ -173,7 +176,7 @@ function zoomInterp(A: Frame, B: Frame, t: number): Frame {
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
-/** requestAnimationFrame si existe (también en Workers de Chrome y Firefox); si no, un temporizador. */
+/** requestAnimationFrame when available (also in Chrome and Firefox Workers); otherwise a timer. */
 const schedule: (cb: (t: number) => void) => number =
   typeof requestAnimationFrame === 'function'
     ? (cb) => requestAnimationFrame(cb)
@@ -199,37 +202,39 @@ export class GardenCore {
   private motes: Motes
   private ctx: { ghost: Ctx2D | null; main: Ctx2D | null; motes: Ctx2D }
   /**
-   * Modo WebGL: los dos jardines se dibujan en el lienzo principal con la GPU
-   * (lotes de cápsulas) y el texto y las luciérnagas van en la capa 2D de arriba.
-   * Si es null, se usa Canvas 2D (respaldo).
+   * WebGL mode: both gardens are drawn on the main canvas by the GPU (batches of
+   * capsules and curves) and the text and fireflies go on the 2D layer on top.
+   * If null, Canvas 2D is used (fallback).
    */
   private gl: { stage: GLStage; main: InkBatch; ghost: InkBatch } | null = null
-  /** Transformación que lleva el lote del fantasma a la pantalla (escala, tx, ty). */
+  /** Transform taking the ghost batch to the screen (scale, tx, ty). */
   private ghostXform: [number, number, number] = [1, 0, 0]
-  /** Transformación que lleva la geometría armada a la cámara actual. */
+  /** Transform taking the built geometry to the current camera. */
   private mainXform: [number, number, number] = [1, 0, 0]
   private framesSinceBuild = 0
-  /** Las dos vidas marcadas (roja y azul) y sus caminos ya calculados. */
+  /** The two marked lives (red and blue) and their computed routes. */
   private lives: [Life | null, Life | null] = [null, null]
+  /** Language of the texts drawn in the garden. */
+  private lang: Lang
   private lifePaths: [number[] | null, number[] | null] = [null, null]
-  /** La vida que sigue la ficha (y el estado `trail`). */
+  /** The life the card follows (and the `trail` status). */
   private activeLife: LifeSlot = 0
-  /** Alto (px) que tapa la ficha abajo: el encuadre de un paso lo evita. */
+  /** Height (px) covered by the card at the bottom: a step's framing avoids it. */
   private occludeBottom = 0
-  /** Recorrido guiado por un sendero: la deriva espera al paso siguiente. */
+  /** Guided tour along a path: the drift waits for the next step. */
   private guided = false
   private pendingFans = false
-  /** Contadores para el diagnóstico: cuadros y armados desde la última consulta. */
+  /** Diagnostic counters: frames and builds since the last query. */
   private statFrames = 0
   private statBuilds = 0
   private glDirty = true
-  /** Textos del último dibujo del jardín principal (modo WebGL). */
+  /** Texts of the main garden's last drawing (WebGL mode). */
   private texts: TextOp[] = []
   private overlayDirty = true
-  /** Si el fantasma tiene una instantánea dibujada. */
+  /** Whether the ghost has a snapshot drawn. */
   private ghostReady = false
 
-  /** Instantánea del jardín de fondo: se rehace cada pocas décimas y entre medio solo se desliza. */
+  /** Background garden snapshot: redone every few tenths of a second and only slid in between. */
   private ghostSnap: AnyCanvas
   private ghostSnapCam: Frame | null = null
   private ghostSnapAge = 0
@@ -238,14 +243,14 @@ export class GardenCore {
 
   private goal: Frame = { cx: 0, cy: 0, s: 1 }
   private prevCam: Frame = { cx: 0, cy: 0, s: 1 }
-  /** El encuadre del presente, re-expresado en cada cambio de raíz. */
+  /** The present's framing, re-expressed on every root change. */
   private presentFrame: Frame = { cx: 0, cy: 0, s: 1 }
   private lastDrawn: Frame | null = null
   private dirty = true
 
   private autoEnabled: boolean
   private autoActive = false
-  /** Multiplicador de la velocidad de la deriva (lo elige el visitante). */
+  /** Drift speed multiplier (chosen by the visitor). */
   private speed = 1
   private segA: Frame = { cx: 0, cy: 0, s: 1 }
   private segB: Frame = { cx: 0, cy: 0, s: 1 }
@@ -253,9 +258,9 @@ export class GardenCore {
   private segDur = 1
   private target: FanRef | null = null
 
-  /** Viaje en curso: hacia el presente o hacia un sendero elegido. */
+  /** Trip in progress: towards the present or towards a chosen path. */
   private travel: { A: Frame; B: Frame; t: number; dur: number; toPresent: boolean } | null = null
-  /** El abanico del presente, re-expresado en cada cambio de raíz (para buscar senderos). */
+  /** The present's fan, re-expressed on every root change (to search paths). */
   private presentRef: FanRef = { seed: MAIN_SEED, x: 0, y: 0, scale: 1 }
 
   private running = false
@@ -268,7 +273,7 @@ export class GardenCore {
   private slowFor = 0
   private fastFor = 0
   private qCooldown = 0
-  /** Momento (ms) de la última bajada de calidad: impide volver a subir enseguida. */
+  /** Time (ms) of the last quality drop: prevents climbing back right away. */
   private lastDowngrade = -Infinity
   private lastWorkMs = 4
 
@@ -286,17 +291,17 @@ export class GardenCore {
 
   constructor(
     private canvases: CoreCanvases,
-    fragments: readonly string[],
+    lang: Lang,
     private emit: (e: CoreEvent) => void,
     opts: { autoEnabled?: boolean; cores?: number; W: number; H: number; dpr: number; forceTimer?: boolean },
   ) {
-    // Solo para pruebas: con la página oculta, requestAnimationFrame no corre en el Worker.
+    // Testing only: with the page hidden, requestAnimationFrame does not run in the Worker.
     if (opts.forceTimer) {
       this.schedule = (cb) => setTimeout(() => cb(performance.now()), 16) as unknown as number
       this.unschedule = (id) => clearTimeout(id)
     }
     this.ghostSnap = makeCanvas(1, 1)
-    // Primero se intenta WebGL2: si el navegador lo da, la GPU dibuja los senderos.
+    // WebGL2 is tried first: if the browser offers it, the GPU draws the paths.
     const glctx = !webglWorks()
       ? null
       : ((canvases.main as HTMLCanvasElement).getContext('webgl2', {
@@ -312,25 +317,26 @@ export class GardenCore {
       const ghostInk = new InkBatch()
       this.gl = { stage, main: mainInk, ghost: ghostInk }
       this.ctx = { ghost: null, main: null, motes: ctx2d(canvases.motes) }
-      // El render le habla al lote como a un contexto 2D común.
-      this.renderer = new GardenRenderer(mainInk as unknown as Ctx2D, MAIN_INK, fragments)
+      // The renderer talks to the batch as to an ordinary 2D context.
+      this.renderer = new GardenRenderer(mainInk as unknown as Ctx2D, MAIN_INK)
       this.ghostRenderer = new GardenRenderer(ghostInk as unknown as Ctx2D, GHOST_INK)
       this.renderer.useSprites = false
       this.ghostRenderer.useSprites = false
     } else {
       this.ctx = { ghost: ctx2d(canvases.ghost), main: ctx2d(canvases.main), motes: ctx2d(canvases.motes) }
-      this.renderer = new GardenRenderer(this.ctx.main!, MAIN_INK, fragments)
+      this.renderer = new GardenRenderer(this.ctx.main!, MAIN_INK)
       this.ghostRenderer = new GardenRenderer(ctx2d(this.ghostSnap), GHOST_INK)
     }
-    // Las frases de las decisiones salen de la base de textos de la vida, por etapa.
-    this.renderer.fragmentFor = lifeFragment
+    // Decision sentences come from the life-text bank, by stage, in the current language.
+    this.lang = lang
+    this.applyLang()
     this.motes = new Motes(this.ctx.motes)
     this.main = new Garden(MAIN_SEED, this.view)
     this.ghost = new Garden(GHOST_SEED, this.view)
     this.autoEnabled = opts.autoEnabled ?? true
 
-    // Punto de partida prudente: equipos con pocos núcleos arrancan más livianos.
-    // Se arranca en el nivel más liviano (o el siguiente, con más de 4 núcleos) y se sube solo si sobra.
+    // A prudent starting point: machines with few cores start lighter. Start at
+    // the lightest level (or the next, with more than 4 cores) and climb only if there is room.
     this.qLevel = (opts.cores ?? 4) <= 4 ? 0 : 1
     this.motes.setCount(QUALITY[this.qLevel].motes)
 
@@ -345,14 +351,14 @@ export class GardenCore {
     this.unschedule(this.raf)
   }
 
-  /** La tipografía de los rótulos terminó de cargar: redibujar. */
+  /** The label font finished loading: redraw. */
   fontsReady() {
     this.dirty = true
   }
 
-  // ───────────────────────── API pública ─────────────────────────
+  // ───────────────────────── Public API ─────────────────────────
 
-  /** Vuelve al presente de inmediato: el punto de partida, que no es un origen sino un instante cualquiera. */
+  /** Back to the present at once: the starting point, which is not an origin but just any instant. */
   reset() {
     this.main.reset()
     this.main.logZoom = 0
@@ -374,8 +380,8 @@ export class GardenCore {
   }
 
   /**
-   * Vuelve al presente desandando las decisiones con un zoom continuo. Devuelve
-   * false si está demasiado lejos para viajar (entonces conviene un fundido).
+   * Returns to the present by retracing the decisions with a continuous zoom.
+   * Returns false if it is too far to travel (then a fade is better).
    */
   returnToPresent(): boolean {
     if (Math.abs(this.main.level) > MAX_TRAVEL_LEVELS) return false
@@ -383,7 +389,7 @@ export class GardenCore {
     return true
   }
 
-  /** Se zambulle por varias decisiones elegidas al azar desde la que se está mirando. */
+  /** Dives through several decisions chosen at random from the one being looked at. */
   randomPath() {
     let ref = this.main.focusFan()
     const depth = 4 + Math.floor(Math.random() * 4)
@@ -395,12 +401,12 @@ export class GardenCore {
   }
 
   /**
-   * Convierte un nombre en una vida: seis decisiones a partir del presente, una
-   * por etapa. Cada decisión del jardín plantea su propia pregunta y cada
-   * opción tiene su rama (el jardín es común); el nombre solo elige. El mismo
-   * nombre lleva siempre al mismo sendero, como en la biblioteca de Babel cada
-   * texto tiene su lugar. La cámara va a la primera decisión; las siguientes se
-   * recorren con `trailGo`.
+   * Turns a name into a life: six decisions from the present, one per stage.
+   * Each decision of the garden poses its own question and each option has its
+   * branch (the garden is common); the name only chooses. The same name always
+   * leads to the same path, as in the Library of Babel every text has its
+   * place. The camera goes to the first decision; the next ones are walked with
+   * `trailGo`.
    */
   searchPath(text: string): SearchResult {
     const check = checkName(text)
@@ -409,35 +415,50 @@ export class GardenCore {
     return this.markLife(0, 1)
   }
 
-  /** Marca en azul la vida de otro nombre y va a la decisión donde se separan. */
+  /** Marks another name's life in blue and goes to the decision where they part. */
   crossWith(text: string): SearchResult {
     const check = checkName(text)
     if (!check.ok) return check
-    if (!this.lives[0]) return { ok: false, reason: 'Primero hay que buscar un nombre.' }
+    if (!this.lives[0]) return { ok: false, reason: 'noName' }
     this.lives[1] = { name: check.name, key: nameKey(check.name), overrides: new Map() }
     return this.markLife(1, null)
   }
 
   /**
-   * «¿Y si hubiera elegido otra cosa?»: en el paso `step` de la vida `from`, la
-   * persona toma la opción `option`; desde ahí sigue eligiendo sola. La vida
-   * nueva va en azul y la original queda marcada.
+   * "What if they had chosen otherwise?": at step `step` of life `from`, the
+   * person takes option `option`; from there on they keep choosing alone. The
+   * new life goes in blue and the original stays marked.
    */
   whatIf(from: LifeSlot, step: number, option: number): SearchResult {
     const base = this.lives[from]
-    if (!base) return { ok: false, reason: 'No hay un sendero marcado.' }
+    if (!base) return { ok: false, reason: 'noTrail' }
     const overrides = new Map([...base.overrides].filter(([k]) => k < step))
     overrides.set(step, option)
     this.lives[1] = { name: base.name, key: base.key, overrides }
     return this.markLife(1, step)
   }
 
-  /** Cuánto tapa la interfaz abajo (la ficha del recorrido), en px. */
+  /** Changes the language of the drawn texts (decision sentences and path labels). */
+  setLang(lang: Lang) {
+    if (lang === this.lang) return
+    this.lang = lang
+    this.applyLang()
+    this.refreshTrails()
+  }
+
+  private applyLang() {
+    const lang = this.lang
+    this.renderer.fragmentFor = (seed, level) => lifeFragment(seed, level, lang)
+    this.renderer.endWord = lang === 'es' ? 'fin' : 'end'
+    this.dirty = true
+  }
+
+  /** How much the interface covers at the bottom (the journey card), in px. */
   setOcclusion(bottom: number) {
     this.occludeBottom = Math.max(0, Math.min(bottom, this.view.H * 0.7))
   }
 
-  /** Borra la vida azul (otro nombre o una alternativa). */
+  /** Clears the blue life (another name or an alternative). */
   clearSecond() {
     this.lives[1] = null
     this.activeLife = 0
@@ -445,8 +466,8 @@ export class GardenCore {
   }
 
   /**
-   * Lleva la cámara a la decisión `step` (1…6) de una vida y la deja quieta
-   * ahí, para leerla. Devuelve false si no hay vida o queda muy lejos.
+   * Takes the camera to decision `step` (1…6) of a life and leaves it still
+   * there, to be read. Returns false if there is no life or it is too far.
    */
   trailGo(step: number, slot: LifeSlot = this.activeLife): boolean {
     const addr = this.lifePaths[slot]
@@ -457,8 +478,8 @@ export class GardenCore {
     let ref = this.presentRef
     for (let i = 0; i < step - 1; i++) ref = this.main.childRef(ref, addr[i])
     this.guided = true
-    // Encuadrar la decisión en la parte de la pantalla que la ficha no tapa, con
-    // la rama tomada (y su rótulo) cerca del centro de esa zona.
+    // Frame the decision in the part of the screen the card does not cover, with
+    // the branch taken (and its label) near the centre of that area.
     const frame = this.main.framing(ref)
     const p = getFan(ref.seed).paths[addr[step - 1]]
     const { H } = this.view
@@ -471,7 +492,7 @@ export class GardenCore {
     return true
   }
 
-  /** Borra los senderos marcados y deja seguir la deriva. */
+  /** Clears the marked paths and lets the drift carry on. */
   clearTrail() {
     this.lives = [null, null]
     this.activeLife = 0
@@ -482,7 +503,7 @@ export class GardenCore {
     }
   }
 
-  /** Calcula una vida desde el presente: preguntas, respuestas y ramas. */
+  /** Computes a life from the present: questions, answers and branches. */
   private walkLife(life: Life) {
     const journey: JourneyStep[] = []
     const path: number[] = []
@@ -491,10 +512,11 @@ export class GardenCore {
     let ref = this.presentRef
     JOURNEY_STAGES.forEach((stage, i) => {
       const fan = getFan(ref.seed)
-      const d = dilemmaFor(ref.seed, stage)
-      const branches = optionBranches(ref.seed, fan.n, d.options.length)
-      const chosen = life.overrides.get(i + 1) ?? pickFor(life.key, d)
-      journey.push(journeyStep(stage, d, chosen))
+      const dilemma = dilemmaFor(ref.seed, stage)
+      const branches = optionBranches(ref.seed, fan.n, optionCount(stage, dilemma))
+      const chosen = life.overrides.get(i + 1) ?? pickFor(life.key, stage, dilemma)
+      const d = dilemmaOf(stage, dilemma, this.lang)
+      journey.push({ stage, dilemma, chosen })
       path.push(branches[chosen])
       steps.set(ref.seed, { step: i + 1, index: branches[chosen] })
       options.set(
@@ -506,7 +528,7 @@ export class GardenCore {
     return { journey, path, steps, options, dest: ref.seed }
   }
 
-  /** Recalcula las vidas marcadas y se las pasa al render. */
+  /** Recomputes the marked lives and hands them to the renderer. */
   private refreshTrails() {
     const trails: Trail[] = []
     const options: TrailOptions = new Map()
@@ -518,7 +540,7 @@ export class GardenCore {
       const w = this.walkLife(life)
       this.lifePaths[slot] = w.path
       trails.push({
-        label: life.overrides.size > 0 ? `${life.name}, otra vida` : life.name,
+        label: quoted(life.overrides.size > 0 ? `${life.name}, ${OTHER_LIFE[this.lang]}` : life.name, this.lang),
         color: slot === 0 ? RUBRIC : IRON_GALL,
         steps: w.steps,
         dest: w.dest,
@@ -528,10 +550,10 @@ export class GardenCore {
     })
     this.renderer.setTrails(trails, options)
     this.dirty = true
-    this.lastStatus = '' // re-emitir el estado: la decisión actual puede pertenecer al sendero
+    this.lastStatus = '' // re-emit the status: the current decision may belong to the path
   }
 
-  /** Marca una vida, la vuelve activa y viaja al paso indicado (o a donde se separa de la otra). */
+  /** Marks a life, makes it active and travels to the given step (or to where it parts from the other). */
   private markLife(slot: LifeSlot, goTo: number | null): SearchResult {
     this.refreshTrails()
     const life = this.lives[slot]!
@@ -561,14 +583,14 @@ export class GardenCore {
     this.autoEnabled = on
     this.autoActive = false
     if (on) this.guided = false
-    // Reanudar también levanta la espera que deja una interacción con el mouse.
+    // Resuming also lifts the wait left by a mouse interaction.
     this.manualUntil = 0
     if (on) this.startAt = Math.min(this.startAt, performance.now())
     this.emit({ type: 'auto', enabled: on })
     this.updateRunning(performance.now())
   }
 
-  /** Cambia la velocidad de la deriva sin cortar el tramo en curso. */
+  /** Changes the drift speed without cutting the segment in progress. */
   setSpeed(multiplier: number) {
     this.speed = Math.max(0.1, multiplier)
     if (this.autoActive) this.segDur = this.segmentDuration(this.segA, this.segB)
@@ -585,13 +607,13 @@ export class GardenCore {
     this.goal.cy -= dy / this.goal.s
   }
 
-  /** Datos de diagnóstico (consola del navegador: `await __garden.debug()`). */
+  /** Diagnostic data (browser console: `await __garden.debug()`). */
   debug() {
     const buildRatio = this.statFrames ? +(this.statBuilds / this.statFrames).toFixed(2) : 0
     this.statFrames = 0
     this.statBuilds = 0
     return {
-      /** Fracción de cuadros que rearmaron la geometría desde la consulta anterior. */
+      /** Fraction of frames that rebuilt the geometry since the previous query. */
       buildRatio,
       quality: this.qLevel,
       renderer: this.gl ? 'webgl' : 'canvas2d',
@@ -605,8 +627,8 @@ export class GardenCore {
     }
   }
 
-  // ───────────────────────── Entrada ─────────────────────────
-  // Coordenadas en px CSS relativas al lienzo (las calcula quien recibe el evento).
+  // ───────────────────────── Input ─────────────────────────
+  // Coordinates in CSS px relative to the canvas (computed by whoever receives the event).
 
   wheel(x: number, y: number, deltaY: number, deltaMode: number, ctrlKey: boolean) {
     this.markManual()
@@ -630,7 +652,7 @@ export class GardenCore {
     if (this.pointers.size === 1) {
       const dx = x - prev.x
       const dy = y - prev.y
-      // El arrastre mueve la cámara de inmediato, sin suavizado.
+      // Dragging moves the camera immediately, without smoothing.
       for (const f of [this.goal, this.main.cam]) {
         f.cx -= dx / f.s
         f.cy -= dy / f.s
@@ -655,7 +677,7 @@ export class GardenCore {
     this.pinch = null
   }
 
-  // ───────────────────────── Tamaño ─────────────────────────
+  // ───────────────────────── Size ─────────────────────────
 
   resize(W: number, H: number, deviceDpr: number) {
     const oldS0 = this.view.s0
@@ -665,7 +687,7 @@ export class GardenCore {
     this.deviceDpr = deviceDpr || 1
     this.applySizes()
 
-    // Mantener el encuadre relativo al nuevo tamaño (también si el primer tamaño era nulo).
+    // Keep the framing relative to the new size (also if the first size was zero).
     const r = this.view.s0 / oldS0
     if (r !== 1) {
       for (const f of [this.main.cam, this.goal, this.prevCam, this.presentFrame, this.ghost.cam]) f.s *= r
@@ -675,7 +697,7 @@ export class GardenCore {
     this.dirty = true
   }
 
-  /** Ajusta el tamaño en píxeles de cada lienzo (reasignarlo los borra: solo si cambió). */
+  /** Sets the pixel size of each canvas (reassigning clears it: only if it changed). */
   private applySizes() {
     const { W, H } = this.view
     this.dpr = Math.min(this.deviceDpr, QUALITY[this.qLevel].dpr)
@@ -705,7 +727,7 @@ export class GardenCore {
     return { cx: 0.52, cy: -this.view.insetY / s, s }
   }
 
-  // ───────────────────────── Deriva ─────────────────────────
+  // ───────────────────────── Drift ─────────────────────────
 
   private segmentDuration(A: Frame, B: Frame) {
     const zoomTime = Math.abs(Math.log(B.s / A.s)) / (LOG_SPEED * this.speed)
@@ -713,7 +735,7 @@ export class GardenCore {
     return Math.max(zoomTime, (1.2 + pan * 2.6) / Math.sqrt(this.speed), 0.8)
   }
 
-  /** Elige la próxima decisión; las centrales son más probables para que el viaje no se escape por los bordes. */
+  /** Picks the next decision; central ones are likelier so the trip does not escape through the edges. */
   private pickChild(ref: FanRef): FanRef {
     const fan = getFan(ref.seed)
     const weights = fan.paths.map((p) => Math.exp(-((p.y / 0.3) ** 2)) + 0.1)
@@ -731,7 +753,7 @@ export class GardenCore {
     this.segA = copyFrame(cam)
     let target = this.main.focusFan()
     let B = this.main.framing(target)
-    // Si ya estamos encuadrando ese abanico, seguir directamente hacia un hijo.
+    // If that fan is already being framed, go straight on to a child.
     if (Math.abs(Math.log(B.s / cam.s)) < 0.15) {
       target = this.pickChild(target)
       B = this.main.framing(target)
@@ -769,13 +791,13 @@ export class GardenCore {
     this.travel = null
     if (!tr) return
     if (!tr.toPresent) {
-      // Llegada a un sendero elegido: quedarse un momento antes de seguir derivando.
-      // En un recorrido guiado, quedarse hasta que se pida el paso siguiente.
+      // Arriving at a chosen path: stay a moment before drifting on.
+      // In a guided tour, stay until the next step is requested.
       this.goal = copyFrame(tr.B)
       this.startAt = this.guided ? Infinity : performance.now() + ARRIVAL_PAUSE_MS
       return
     }
-    // Al llegar, si el redondeo dejó la raíz en otro abanico, fijar el presente exacto.
+    // On arrival, if rounding left the root on another fan, fix the exact present.
     if (this.main.level !== 0) {
       this.reset()
     } else {
@@ -784,7 +806,7 @@ export class GardenCore {
     }
   }
 
-  // ───────────────────────── Bucle ─────────────────────────
+  // ───────────────────────── Loop ─────────────────────────
 
   private tick = (now: number) => {
     if (this.disposed) return
@@ -793,8 +815,8 @@ export class GardenCore {
     const dt = Math.min(0.05, Math.max(0, realMs / 1000))
     this.lastTime = now
     const time = now / 1000
-    // La calidad se decide antes de dibujar: si cambia el tamaño de los lienzos
-    // (y con eso se borran), se redibujan en este mismo cuadro.
+    // Quality is decided before drawing: if the canvas size changes (which clears
+    // them), they are redrawn in this same frame.
     this.adaptQuality(realMs, this.lastWorkMs, dt)
     const work0 = performance.now()
 
@@ -823,7 +845,7 @@ export class GardenCore {
 
     this.main.cam = zoomInterp(this.main.cam, this.goal, k)
 
-    // Movimiento de la cámara en este cuadro, expresado en pantalla, para el paralaje.
+    // Camera motion this frame, expressed on screen, for the parallax.
     const cam = this.main.cam
     const prev = this.prevCam
     const ratio = cam.s / prev.s
@@ -870,7 +892,7 @@ export class GardenCore {
       this.renderer.render({ W: this.view.W, H: this.view.H, dpr: this.dpr }, this.main.drawBase(), q)
       this.lastDrawn = copyFrame(this.main.cam)
       this.dirty = false
-      // Los abanicos que no entraron en el presupuesto se agregan en el próximo armado.
+      // Fans that did not fit in the budget are added in the next build.
       this.pendingFans = this.renderer.pending
       if (this.gl) {
         this.gl.stage.upload('main', this.gl.main)
@@ -885,15 +907,15 @@ export class GardenCore {
       this.setLayers(q.ghostInterval > 0, q.motes > 0)
     }
 
-    // La calidad se ajusta según lo que cuesta un cuadro con armado: los
-    // intermedios son casi gratis y bajarían el promedio engañosamente.
+    // Quality is adjusted by what a frame with a build costs: the in-between
+    // frames are almost free and would lower the average misleadingly.
     if (built || !this.gl) this.lastWorkMs = performance.now() - work0
   }
 
   /**
-   * Decide si hay que rearmar la geometría del jardín principal o si alcanza con
-   * deslizar la que ya está en la GPU. En Canvas 2D siempre se rearma. Si no se
-   * rearma, deja lista la transformación desde la cámara del último armado.
+   * Decides whether the main garden's geometry must be rebuilt or whether
+   * sliding what is already on the GPU is enough. In Canvas 2D it is always
+   * rebuilt. If not rebuilt, it prepares the transform from the last build's camera.
    */
   private mustRebuild(): boolean {
     const b = this.lastDrawn
@@ -910,7 +932,7 @@ export class GardenCore {
       Math.abs(sy) > H * REUSE_MAX_SHIFT
     )
       return true
-    // pantalla_nueva = k · pantalla_armada + t
+    // new_screen = k · built_screen + t
     this.mainXform = [k, W / 2 - (W / 2) * k + sx, H / 2 - (H / 2) * k + sy]
     this.glDirty = true
     this.overlayDirty = true
@@ -918,9 +940,8 @@ export class GardenCore {
   }
 
   /**
-   * Modo WebGL: dibuja en la GPU el fantasma (deslizado) y el jardín principal, y
-   * en la capa 2D de arriba las luciérnagas y los rótulos. Solo redibuja lo que
-   * cambió.
+   * WebGL mode: draws on the GPU the ghost (slid) and the main garden, and on
+   * the 2D layer on top the fireflies and labels. Only redraws what changed.
    */
   private composeGL(q: Quality, time: number) {
     const gl = this.gl!
@@ -931,38 +952,38 @@ export class GardenCore {
       gl.stage.draw('main', W, H, this.mainXform, 1 / this.dpr, 1)
       this.glDirty = false
     }
-    // Capa 2D: luciérnagas (se mueven siempre) y rótulos (cambian con el dibujo).
+    // 2D layer: fireflies (always moving) and labels (they change with the drawing).
     if (q.motes > 0 || this.overlayDirty) {
       const c = this.ctx.motes
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.clearRect(0, 0, this.canvases.motes.width, this.canvases.motes.height)
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
       if (q.motes > 0) this.motes.draw(time)
-      // Los rótulos acompañan a la geometría deslizada.
+      // Labels follow the slid geometry.
       const [k, tx, ty] = this.mainXform
       c.setTransform(this.dpr * k, 0, 0, this.dpr * k, this.dpr * tx, this.dpr * ty)
       drawTexts(c, this.texts)
       this.overlayDirty = false
     }
-    // El lienzo del fantasma no se usa con WebGL: se oculta; la capa 2D queda (rótulos).
+    // The ghost canvas is unused with WebGL: hidden; the 2D layer stays (labels).
     this.setLayers(false, true)
   }
 
   private setLayers(ghost: boolean, motes: boolean) {
     if (ghost === this.layers.ghost && motes === this.layers.motes) return
     this.layers = { ghost, motes }
-    if (!motes && !this.gl) this.motes.render(this.dpr, 0) // la deja vacía
+    if (!motes && !this.gl) this.motes.render(this.dpr, 0) // leaves it empty
     this.emit({ type: 'layers', ghost, motes })
   }
 
   /**
-   * El jardín de fondo acompaña al principal a la mitad de velocidad (paralaje) y
-   * se deja atraer suavemente por su abanico más cercano, para no quedar vacío.
+   * The background garden follows the main one at half speed (parallax) and is
+   * gently pulled towards its nearest fan, so it never ends up empty.
    *
-   * Para que cueste casi nada, no se dibuja en cada cuadro: se toma una
-   * instantánea (algo más grande que la pantalla, a baja resolución) cada pocas
-   * décimas de segundo, y en los cuadros intermedios solo se estampa esa imagen
-   * desplazada y escalada según cómo se movió la cámara desde entonces.
+   * To cost almost nothing it is not drawn every frame: a snapshot (somewhat
+   * larger than the screen, at low resolution) is taken every few tenths of a
+   * second, and in between only that image is stamped, shifted and scaled by
+   * how the camera has moved since.
    */
   private updateGhost(dt: number, ratio: number, dx: number, dy: number, q: Quality) {
     const g = this.ghost
@@ -986,7 +1007,7 @@ export class GardenCore {
     const snap = this.ghostSnapCam
     let stale = !snap || this.ghostSnapAge >= q.ghostInterval
     if (snap && !stale) {
-      // Si la cámara se alejó demasiado de la instantánea, el margen ya no alcanza.
+      // If the camera moved too far from the snapshot, the margin is no longer enough.
       const k = g.cam.s / snap.s
       const ox = Math.abs(snap.cx - g.cam.cx) * g.cam.s
       const oy = Math.abs(snap.cy - g.cam.cy) * g.cam.s
@@ -1003,12 +1024,12 @@ export class GardenCore {
         this.ghostReady = true
       }
       this.ghostSnapCam = copyFrame(g.cam)
-      // Si quedaron abanicos por generar, volver a tomarla pronto.
+      // If fans were left to generate, take it again soon.
       this.ghostSnapAge = this.ghostRenderer.pending ? q.ghostInterval * 0.7 : 0
       this.ghostComposed = null
     }
 
-    // Estampar la instantánea con la transformación que lleva de su cámara a la actual.
+    // Stamp the snapshot with the transform from its camera to the current one.
     const s = this.ghostSnapCam!
     if (!this.changed(g.cam, this.ghostComposed)) return
     const k = g.cam.s / s.s
@@ -1038,11 +1059,11 @@ export class GardenCore {
   }
 
   /**
-   * Control de calidad adaptativo: si los cuadros tardan más de lo debido durante
-   * un rato, baja un nivel; si sobra margen durante varios segundos, sube uno.
+   * Adaptive quality control: if frames take longer than they should for a
+   * while, it drops a level; if there is room to spare for several seconds, it climbs one.
    */
   private adaptQuality(realMs: number, workMs: number, dt: number) {
-    if (realMs <= 0 || realMs > 250) return // pestaña en segundo plano o pausa
+    if (realMs <= 0 || realMs > 250) return // tab in the background or paused
     this.frameEma += (realMs - this.frameEma) * 0.08
     this.workEma += (workMs - this.workEma) * 0.08
     this.qCooldown = Math.max(0, this.qCooldown - dt)
@@ -1059,8 +1080,8 @@ export class GardenCore {
       this.fastFor = 0
     }
 
-    // Bajar es rápido; subir es lento y nunca poco después de haber bajado: así
-    // no oscila entre dos niveles (cada cambio rehace lienzos y sellos).
+    // Dropping is fast; climbing is slow and never soon after a drop: so it does
+    // not oscillate between two levels (each change redoes canvases and stamps).
     const now = performance.now()
     const recentlyDown = now - this.lastDowngrade < 45000
     if (this.slowFor > 0.8 && this.qLevel > 0) {
@@ -1119,10 +1140,10 @@ export class GardenCore {
   }
 
   /**
-   * Zoom manual levemente orientado: al acercarse, el punto hacia el que se
-   * amplía se corre un poco desde el cursor hacia el nodo más cercano donde el
-   * fractal continúa. Así, sin quitarle el control a quien mira, el zoom tiende
-   * a caer en una nueva decisión y no en el vacío entre dos senderos.
+   * Gently steered manual zoom: when zooming in, the point being magnified
+   * moves slightly from the cursor towards the nearest node where the fractal
+   * continues. So, without taking control from the viewer, the zoom tends to
+   * land on a new decision and not in the void between two paths.
    */
   private steeredZoom(mx: number, my: number, factor: number) {
     let zx = mx
@@ -1136,7 +1157,7 @@ export class GardenCore {
       const tx = (t.x - g.cx) * g.s + W / 2
       const ty = (t.y - g.cy) * g.s + H / 2
       const dist = Math.hypot(tx - mx, ty - my)
-      // Cuanto más lejos está el nodo, menos tira: nunca un salto brusco.
+      // The farther the node, the weaker the pull: never an abrupt jump.
       const w = ZOOM_STEER * Math.exp(-((dist / (0.55 * Math.min(W, H))) ** 2))
       zx = mx + (tx - mx) * w
       zy = my + (ty - my) * w
@@ -1145,8 +1166,15 @@ export class GardenCore {
     this.clampGoal()
   }
 
-  /** Hacia atrás no hay límite: alejarse siempre revela una decisión anterior. */
+  /** There is no limit backwards: zooming out always reveals an earlier decision. */
   private clampGoal() {
     this.goal.s = Math.min(this.goal.s, this.view.s0 * 4e3)
   }
+}
+
+const OTHER_LIFE: Record<Lang, string> = { es: 'otra vida', en: 'another life' }
+
+/** A name between the quotation marks of each language. */
+function quoted(text: string, lang: Lang) {
+  return lang === 'es' ? `«${text}»` : `“${text}”`
 }

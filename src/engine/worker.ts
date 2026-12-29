@@ -3,9 +3,10 @@ import { GardenCore } from './GardenCore'
 import { CORE_METHODS, type FromWorker, type ToWorker } from './protocol'
 
 /**
- * Hilo aparte del motor. Recibe los lienzos ya transferidos (OffscreenCanvas),
- * crea el núcleo y dibuja aquí, sin competir con la interfaz por el hilo
- * principal: aunque un cuadro tarde, la isla, los menús y el texto siguen fluidos.
+ * The engine's own thread. It receives the transferred canvases
+ * (OffscreenCanvas), creates the core and draws here, without competing with
+ * the interface for the main thread: even if a frame is late, the island, the
+ * menus and the text stay fluid.
  */
 declare const self: DedicatedWorkerGlobalScope
 
@@ -18,7 +19,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data
   try {
     if (msg.type === 'init') {
-      core = new GardenCore(msg.canvases, msg.fragments, (event) => post({ type: 'event', event }), {
+      core = new GardenCore(msg.canvases, msg.lang, (event) => post({ type: 'event', event }), {
         ...msg.opts,
       })
       if (msg.fontUrl) void loadFonts(msg.fontUrl).then(() => core?.fontsReady())
@@ -35,9 +36,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
 }
 
 /**
- * Las tipografías cargadas en la página no existen dentro del Worker: se
- * registra aquí la itálica de «EB Garamond» (el mismo archivo local que usa la
- * página), para que los rótulos del lienzo usen la misma letra que la interfaz.
+ * Fonts loaded by the page do not exist inside the Worker: the "EB Garamond"
+ * italic (the same local file the page uses) is registered here, so the canvas
+ * labels use the same typeface as the interface.
  */
 async function loadFonts(url: string) {
   const fonts = (self as unknown as { fonts?: FontFaceSet }).fonts
@@ -46,6 +47,6 @@ async function loadFonts(url: string) {
     const face = await new FontFace('EB Garamond', `url(${url})`, { style: 'italic', weight: '400' }).load()
     fonts.add(face)
   } catch {
-    /* sin la tipografía, los rótulos usan Georgia */
+    /* without the font, labels fall back to Georgia */
   }
 }

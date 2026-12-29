@@ -1,9 +1,9 @@
 import { rng } from './engine/random'
 
 /**
- * Papel envejecido: manchas de óxido («foxing») concentradas hacia los bordes.
- * Se generan una sola vez y se componen dentro del fondo estático (ver
- * backdrop.ts), así que no cuestan nada por cuadro.
+ * Aged paper: rust spots ("foxing") gathered towards the edges. They are
+ * generated once and composed into the static backdrop (see backdrop.ts), so
+ * they cost nothing per frame.
  */
 export function makeFoxingCanvas(seed = 1709): HTMLCanvasElement | null {
   const W = 1200
@@ -16,7 +16,7 @@ export function makeFoxingCanvas(seed = 1709): HTMLCanvasElement | null {
   const r = rng(seed)
 
   for (let i = 0; i < 46; i++) {
-    // Solo cerca de los bordes, más densas en las esquinas: el centro queda limpio.
+    // Only near the edges, denser in the corners: the centre stays clean.
     let x = r() * W
     let y = r() * H
     const side = Math.floor(r() * 4)
@@ -28,7 +28,7 @@ export function makeFoxingCanvas(seed = 1709): HTMLCanvasElement | null {
     const rad = 1.5 + (r() ** 3.5) * 11
     const a = 0.08 + r() * 0.14
     const grad = g.createRadialGradient(x, y, 0, x, y, rad)
-    // Centro más claro y borde más oscuro, en tono óxido, como las manchas reales.
+    // Lighter centre and darker rim, in a rust tone, like real spots.
     grad.addColorStop(0, `rgba(176, 118, 56, ${a * 0.45})`)
     grad.addColorStop(0.75, `rgba(150, 96, 42, ${a})`)
     grad.addColorStop(1, 'rgba(150, 96, 42, 0)')
@@ -38,7 +38,7 @@ export function makeFoxingCanvas(seed = 1709): HTMLCanvasElement | null {
     g.fill()
   }
 
-  // Un aro tenue, como el de una taza apoyada hace mucho.
+  // A faint ring, like the one left by a cup put down long ago.
   const cx = W * (0.78 + r() * 0.1)
   const cy = H * (0.12 + r() * 0.1)
   g.strokeStyle = 'rgba(140, 94, 44, 0.06)'
@@ -50,7 +50,7 @@ export function makeFoxingCanvas(seed = 1709): HTMLCanvasElement | null {
   return c
 }
 
-/** Números romanos para las notas al margen. */
+/** Roman numerals for the margin notes. */
 export function roman(n: number): string {
   const table: Array<[number, string]> = [
     [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],

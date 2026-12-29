@@ -1,19 +1,23 @@
+import type { Lang } from './i18n'
 import { hash32, rng } from './engine/random'
 
 /**
- * Base de textos de las decisiones: la vida de cualquier persona.
+ * The decision texts: anyone's life.
  *
- * Recorrer el jardín es recorrer una vida. Cerca del presente, las decisiones
- * son de la adultez; hacia adelante, de la madurez y la vejez, y más allá, de
- * quienes vienen después. Hacia atrás, de la juventud, la adolescencia, la
- * infancia y, más atrás todavía, de quienes vinieron antes.
+ * Walking the garden is walking a life. Near the present, decisions belong to
+ * adulthood; going forward, to maturity and old age, and beyond that, to those
+ * who come after. Going back, to youth, adolescence, childhood and, further
+ * back still, to those who came before.
  *
- * Cada decisión muestra siempre la misma frase (sale de su semilla). Hay dos
- * fuentes, mezcladas:
- *  - frases escritas a mano, por etapa y por tema;
- *  - una gramática que combina apertura + acción + compañía + circunstancia +
- *    cierre, con piezas propias de cada etapa (cientos de miles de combinaciones;
- *    ver lifeFragmentCount).
+ * Each decision always shows the same sentence (it comes from its seed). There
+ * are two sources, mixed:
+ *  - hand-written sentences, by stage and theme;
+ *  - a grammar that combines opener + action + company + circumstance + coda,
+ *    with pieces specific to each stage (hundreds of thousands of combinations;
+ *    see lifeFragmentCount).
+ *
+ * Spanish and English banks are parallel (same lists, same lengths), so the
+ * same seed picks the same sentence in both languages.
  */
 
 export type Stage =
@@ -26,18 +30,30 @@ export type Stage =
   | 'vejez'
   | 'despues'
 
-export const STAGE_LABEL: Record<Stage, string> = {
-  antes: 'Antes de nacer',
-  infancia: 'Infancia',
-  adolescencia: 'Adolescencia',
-  juventud: 'Juventud',
-  adultez: 'Adultez',
-  madurez: 'Madurez',
-  vejez: 'Vejez',
-  despues: 'Después',
+export const STAGE_LABEL: Record<Lang, Record<Stage, string>> = {
+  es: {
+    antes: 'Antes de nacer',
+    infancia: 'Infancia',
+    adolescencia: 'Adolescencia',
+    juventud: 'Juventud',
+    adultez: 'Adultez',
+    madurez: 'Madurez',
+    vejez: 'Vejez',
+    despues: 'Después',
+  },
+  en: {
+    antes: 'Before birth',
+    infancia: 'Childhood',
+    adolescencia: 'Adolescence',
+    juventud: 'Youth',
+    adultez: 'Adulthood',
+    madurez: 'Maturity',
+    vejez: 'Old age',
+    despues: 'Afterwards',
+  },
 }
 
-/** La etapa de la vida que corresponde a un nivel (decisiones desde el presente). */
+/** The life stage of a level (decisions away from the present). */
 export function stageOf(level: number): Stage {
   if (level <= -10) return 'antes'
   if (level <= -7) return 'infancia'
@@ -50,17 +66,17 @@ export function stageOf(level: number): Stage {
 }
 
 interface StageBank {
-  /** Frases completas escritas a mano. */
+  /** Complete hand-written sentences. */
   curated: string[]
-  /** Acciones en infinitivo (o, para «antes» y «después», sujeto + predicado). */
+  /** Actions in the infinitive (or, for "before" and "after", subject + predicate). */
   actions: string[]
-  /** Circunstancias propias de la etapa. */
+  /** Circumstances typical of the stage. */
   when: string[]
-  /** Con quién (si no se da, se usa la lista general). */
+  /** Who with (if missing, the general list is used). */
   company?: string[]
 }
 
-const OPENERS = [
+const OPENERS_ES = [
   'Casi sin pensarlo, ',
   'Por miedo, ',
   'Por amor, ',
@@ -72,12 +88,12 @@ const OPENERS = [
   'Con alivio, ',
 ]
 
-/** Con quién (lista general, para la vida adulta). */
-const COMPANY = [' solo', ' sola', ' con un amigo', ' con una amiga', ' con su pareja', ' con un hermano', ' con su madre']
+/** Who with (general list, for adult life). */
+const COMPANY_ES = [' solo', ' sola', ' con un amigo', ' con una amiga', ' con su pareja', ' con un hermano', ' con su madre']
 
-const CODAS = [', y no volver atrás', ', por primera vez', ', por última vez', ', otra vez', ', a medias']
+const CODAS_ES = [', y no volver atrás', ', por primera vez', ', por última vez', ', otra vez', ', a medias']
 
-const BANKS: Record<Stage, StageBank> = {
+const BANKS_ES: Record<Stage, StageBank> = {
   antes: {
     curated: [
   'Tu bisabuela decide subir al barco.',
@@ -410,8 +426,8 @@ const BANKS: Record<Stage, StageBank> = {
   },
 }
 
-/** Un poco de la trama del cuento, mezclada con baja probabilidad. */
-const STORY = [
+/** A little of the story's plot, mixed in with low probability. */
+const STORY_ES = [
   'El desconocido llama a la puerta.',
   'Nadie abre la puerta.',
   'La carta llega a tiempo.',
@@ -422,6 +438,380 @@ const STORY = [
   'Ts’ui Pên termina el laberinto.',
 ]
 
+const OPENERS_EN = [
+  'Almost without thinking, ',
+  'Out of fear, ',
+  'Out of love, ',
+  'Against all advice, ',
+  'After much hesitation, ',
+  'Without telling anyone, ',
+  'Out of pride, ',
+  'Out of weariness, ',
+  'With relief, ',
+]
+
+const COMPANY_EN = [' alone', ' on their own', ' with a friend', ' with a close friend', ' with their partner', ' with a brother', ' with their mother']
+
+const CODAS_EN = [', and never look back', ', for the first time', ', for the last time', ', once again', ', halfway']
+
+const BANKS_EN: Record<Stage, StageBank> = {
+  antes: {
+    curated: [
+      'Your great-grandmother decides to board the ship.',
+      'A grandfather you never met stays in the village.',
+      'Your parents meet at a different party.',
+      'Your parents never meet.',
+      'Someone in your family learns to read late in life.',
+      'A great-aunt refuses an arranged marriage.',
+      'Your grandfather misses the train that was taking him to war.',
+      'Your mother chooses your name at the last minute.',
+      'A letter arrives late and a family splits up.',
+      'Someone plants the tree you will climb.',
+    ],
+    actions: [
+      'Your great-grandmother decides to emigrate',
+      'Your grandfather keeps the farm',
+      'A grandmother opens a corner shop',
+      'Your parents move to the city',
+      'Your mother keeps studying',
+      'Your father takes a job far away',
+      'A great-grandfather changes his surname',
+      'Your grandmother learns a trade',
+      'Someone in your family refuses to keep quiet',
+      'Your grandparents get married',
+      'A relative sells the family house',
+      'Your mother goes back to her country',
+    ],
+    when: [
+      'a century ago',
+      'long before you were born',
+      'in another country',
+      'before the war',
+      'in a village that no longer exists',
+      'with nothing but the clothes on their back',
+      'one winter night',
+      'without knowing you would come',
+    ],
+  },
+  infancia: {
+    curated: [
+      'Learn to swim.',
+      'Be afraid of the dark.',
+      'Choose a best friend forever.',
+      'Break a window and tell the truth.',
+      'Hide under the table.',
+      'Lose the first tooth at school.',
+      'Ask where babies come from.',
+      'Refuse to leave the birthday party.',
+      'Read a whole book in secret.',
+      'Bury a bird in the garden.',
+    ],
+    actions: [
+      'learn to ride a bike',
+      'say sorry',
+      'share the last sweet',
+      'cry at the school gate',
+      'climb the tallest tree',
+      'invent a friend',
+      'lie about the homework',
+      'look after a stray dog',
+      'stay with grandma',
+      'draw on the wall',
+      'get lost in the supermarket',
+      'learn to tell the time',
+      'say the first swear word',
+      'give away the favourite toy',
+      'dare to jump off the diving board',
+      'keep quiet in class',
+    ],
+    company: [' with grandma', ' with mum', ' with dad', ' with a brother', ' with a friend', ' alone', ' on their own'],
+    when: [
+      'at six years old',
+      'at break time',
+      "one Sunday at grandma's house",
+      'in the summer holidays',
+      'before bedtime',
+      'on the first day of school',
+      'with scraped knees',
+      'while the grown-ups talked',
+    ],
+  },
+  adolescencia: {
+    curated: [
+      'Write a letter and never send it.',
+      'Quit the football team.',
+      'Sneak out one night.',
+      'Say no to the first cigarette.',
+      'Choose a degree because of a teacher.',
+      'Dye their hair green.',
+      'Fall out with their best friend.',
+      'Listen to the same record a hundred times.',
+      'Confess a crush at the last break.',
+      'Repeat a school year.',
+    ],
+    actions: [
+      'kiss for the first time',
+      'stop going to church',
+      'learn to play the guitar',
+      'stand up for a classmate',
+      'skip class',
+      'change groups of friends',
+      'look for a first job',
+      'speak their mind at home',
+      'start a diary',
+      'go on a trip with friends',
+      'give up the piano',
+      'start studying seriously',
+      'get a tattoo',
+      "spend a night away from their parents' house",
+      'win their first argument',
+      'choose an instrument',
+    ],
+    company: [' with their best friend', ' with their closest friend', ' with a brother', ' with their first girlfriend', ' with their first boyfriend', ' alone', ' on their own'],
+    when: [
+      'at fifteen',
+      'before the exam',
+      'in the last year of school',
+      'on the graduation trip',
+      'outside the school gates',
+      'at dawn one Saturday',
+      'while everyone watched',
+      'without permission',
+    ],
+  },
+  juventud: {
+    curated: [
+      'Move to another city.',
+      'Drop out halfway through the degree.',
+      'Accept the first pay cheque.',
+      "Move back to their parents' house.",
+      'Travel with a backpack and little money.',
+      'Rent their first flat.',
+      'Say "I love you" first.',
+      'Turn down a scholarship.',
+      'Learn another language.',
+      'Vote for the first time.',
+    ],
+    actions: [
+      'change degrees',
+      'move in with a partner',
+      'take a job they did not like',
+      'quit without another lined up',
+      'learn a trade',
+      'stay in the country',
+      'emigrate',
+      'end a relationship',
+      'have a child',
+      'not have children',
+      'start therapy',
+      'enter a competition',
+      'buy a one-way ticket',
+      'leave the band',
+      'sign up for an evening degree',
+      'say no to a safe offer',
+    ],
+    when: [
+      'at twenty-three',
+      'with little money',
+      'far from home',
+      'in a shared boarding house',
+      'after a party',
+      'in the middle of a crisis',
+      'with their whole life ahead',
+      'on a Monday morning',
+    ],
+  },
+  adultez: {
+    curated: [
+      'Say yes.',
+      'Say no.',
+      'Take the other train.',
+      'Call before it is too late.',
+      'Accept the job.',
+      'Turn it down.',
+      'Start over.',
+      'Ask for a loan.',
+      'Forgive.',
+      'Not forgive.',
+      'Move house again.',
+      'Keep quiet.',
+      'Speak first.',
+    ],
+    actions: [
+      'buy the house',
+      'change jobs',
+      'open a business',
+      'separate',
+      'get married',
+      'care for a sick parent',
+      'ask for a raise',
+      'go back to studying',
+      'adopt a dog',
+      'move to the countryside',
+      'quit smoking',
+      'take up running',
+      'sell the car',
+      'tell the truth in a meeting',
+      'stay one more year',
+      'take a year off',
+      'forgive a debt',
+      'turn down a promotion',
+      'learn to cook properly',
+    ],
+    when: [
+      'at forty',
+      'on an ordinary Tuesday',
+      'after a bad night',
+      'with the children asleep',
+      'in the queue at the bank',
+      'between two meetings',
+      'with no time to think',
+      'looking out of the window',
+    ],
+  },
+  madurez: {
+    curated: [
+      'Write the book.',
+      'Never write it.',
+      'Meet an old love again.',
+      'Learn to paint.',
+      'Make peace with a brother.',
+      'Sell the big house.',
+      "Travel to the grandparents' village.",
+      'Retire early.',
+      'Keep working.',
+      'Become a grandparent for the first time.',
+    ],
+    actions: [
+      'change their life',
+      'return to their country',
+      'give away what was left over',
+      'learn to say no',
+      'look after the grandchildren',
+      'join a writing workshop',
+      'move to the seaside',
+      'take up music again',
+      'ask a child for forgiveness',
+      'accept a diagnosis',
+      'hand the job over to someone else',
+      'sort the old photographs',
+      'change cities one last time',
+      'tell a family secret',
+      'stop waiting for a call',
+      'take up swimming',
+    ],
+    company: [' with their partner', ' with an old friend', ' with their children', ' with a brother', ' alone', ' on their own'],
+    when: [
+      'in their fifties',
+      'once the children have left',
+      'after the first scare',
+      'with more time than before',
+      'on a milestone birthday',
+      'one Sunday afternoon',
+      'in front of the mirror',
+      'almost out of strength',
+    ],
+  },
+  vejez: {
+    curated: [
+      'Tell the whole story.',
+      'Keep the secret.',
+      'Give away the books.',
+      'Dance again.',
+      'Write a letter to the grandchildren.',
+      'Stay in the same old house.',
+      'Move in with a daughter.',
+      'Learn to use the phone.',
+      'Plant a tree they will not see grow.',
+      'Say goodbye in time.',
+    ],
+    actions: [
+      'share out their belongings',
+      'call a childhood friend',
+      'stop driving',
+      'take one last trip',
+      'forgive their brother',
+      'write their memoirs',
+      'tend the garden',
+      'ask for help',
+      'tell the truth',
+      'laugh at everything',
+      'teach a recipe',
+      'look at the sea once more',
+      'learn a new language',
+      'go back to the childhood home',
+      "give away grandfather's watch",
+      'say "I love you" without shame',
+    ],
+    company: [' with their grandchildren', ' with an old friend', ' with their daughter', ' with their son', ' alone', ' on their own'],
+    when: [
+      'at eighty',
+      'one rainy afternoon',
+      'in no hurry',
+      'with their memory intact',
+      'in the usual armchair',
+      'when nobody expected it',
+      'in a low voice',
+      'at the end of summer',
+    ],
+  },
+  despues: {
+    curated: [
+      'Someone finds your letters.',
+      'A granddaughter carries your name.',
+      'A stranger reads what you wrote.',
+      'The house is sold and another family lives in it.',
+      'Someone repeats one of your recipes.',
+      'Your tree gives shade to other children.',
+      'Nobody remembers your name.',
+      'Everyone remembers something you said.',
+    ],
+    actions: [
+      'Your granddaughter decides to emigrate',
+      'Someone not yet born chooses a trade',
+      'A great-grandson learns your language',
+      'A stranger buys your library',
+      'Your children sell the house',
+      "Someone returns to your family's village",
+      'A grandson writes about you',
+      'Your friends gather once more',
+    ],
+    when: [
+      'a hundred years from now',
+      'when you are gone',
+      'in a city that does not exist yet',
+      'one ordinary morning',
+      'without knowing where it comes from',
+      'long after',
+    ],
+  },
+}
+
+/** A little of the story's plot, mixed in with low probability. */
+const STORY_EN = [
+  'The stranger knocks at the door.',
+  'Nobody opens the door.',
+  'The letter arrives in time.',
+  'Albert is his friend.',
+  'Albert is his enemy.',
+  'Yu Tsun misses the train.',
+  'Madden arrives late.',
+  'Ts’ui Pên finishes the labyrinth.',
+]
+
+interface Grammar {
+  openers: readonly string[]
+  company: readonly string[]
+  codas: readonly string[]
+  banks: Record<Stage, StageBank>
+  story: readonly string[]
+}
+
+const GRAMMAR: Record<Lang, Grammar> = {
+  es: { openers: OPENERS_ES, company: COMPANY_ES, codas: CODAS_ES, banks: BANKS_ES, story: STORY_ES },
+  en: { openers: OPENERS_EN, company: COMPANY_EN, codas: CODAS_EN, banks: BANKS_EN, story: STORY_EN },
+}
+
 const pick = <T>(r: () => number, list: readonly T[]) => list[Math.floor(r() * list.length)]
 
 function capitalize(s: string) {
@@ -429,20 +819,20 @@ function capitalize(s: string) {
 }
 
 /**
- * La frase de una decisión: depende solo de su semilla y de su nivel, así que
- * cada decisión dice siempre lo mismo.
+ * The sentence of a decision: it depends only on its seed and level, so each
+ * decision always says the same thing (and the same thing in both languages).
  */
-export function lifeFragment(seed: number, level: number): string {
+export function lifeFragment(seed: number, level: number, lang: Lang = 'es'): string {
+  const g = GRAMMAR[lang]
   const r = rng(hash32(seed, 0x11fe))
   const roll = r()
-  if (roll < 0.05) return pick(r, STORY)
-  const bank = BANKS[stageOf(level)]
+  if (roll < 0.05) return pick(r, g.story)
+  const stage = stageOf(level)
+  const bank = g.banks[stage]
   if (roll < 0.45) return pick(r, bank.curated)
 
-  // Gramática: acción + entre 0 y 3 piezas opcionales (casi siempre 1 o 2), para
-  // que las frases no se vuelvan largas: [apertura] acción [compañía]
-  // [circunstancia] [cierre].
-  const stage = stageOf(level)
+  // Grammar: action + between 0 and 3 optional pieces (usually 1 or 2), so the
+  // sentences do not grow long: [opener] action [company] [circumstance] [coda].
   const subjectFirst = stage === 'antes' || stage === 'despues'
   const action = pick(r, bank.actions)
   if (subjectFirst) {
@@ -451,28 +841,29 @@ export function lifeFragment(seed: number, level: number): string {
   }
   const k = r()
   const slots = k < 0.15 ? 0 : k < 0.55 ? 1 : k < 0.9 ? 2 : 3
-  // Orden aleatorio de las cuatro piezas; se usan las primeras `slots`.
+  // Random order of the four pieces; the first `slots` are used.
   const order = ['when', 'opener', 'company', 'coda'].sort(() => r() - 0.5)
   const use = new Set(order.slice(0, slots))
-  const opener = use.has('opener') ? pick(r, OPENERS) : ''
-  const company = use.has('company') ? pick(r, bank.company ?? COMPANY) : ''
+  const opener = use.has('opener') ? pick(r, g.openers) : ''
+  const company = use.has('company') ? pick(r, bank.company ?? g.company) : ''
   const when = use.has('when') ? ` ${pick(r, bank.when)}` : ''
-  const coda = use.has('coda') ? pick(r, CODAS) : ''
+  const coda = use.has('coda') ? pick(r, g.codas) : ''
   return capitalize(`${opener}${action}${company}${when}${coda}.`)
 }
 
-/** Cuántas frases distintas puede producir la base (para la documentación). */
+/** How many different sentences the bank can produce (for the documentation). */
 export function lifeFragmentCount(): number {
-  let total = STORY.length
-  for (const stage of Object.keys(BANKS) as Stage[]) {
-    const b = BANKS[stage]
+  const g = GRAMMAR.es
+  let total = g.story.length
+  for (const stage of Object.keys(g.banks) as Stage[]) {
+    const b = g.banks[stage]
     total += b.curated.length
     if (stage === 'antes' || stage === 'despues') {
       total += b.actions.length * (b.when.length + 1)
       continue
     }
-    // Suma sobre los subconjuntos de hasta 3 de las 4 piezas opcionales.
-    const sizes = [OPENERS.length, (b.company ?? COMPANY).length, b.when.length, CODAS.length]
+    // Sum over the subsets of up to 3 of the 4 optional pieces.
+    const sizes = [g.openers.length, (b.company ?? g.company).length, b.when.length, g.codas.length]
     let combos = 0
     for (let mask = 0; mask < 16; mask++) {
       let bits = 0
@@ -488,4 +879,21 @@ export function lifeFragmentCount(): number {
     total += b.actions.length * combos
   }
   return total
+}
+
+/** Development check: both languages must have lists of the same length. */
+export function parallelMismatches(): string[] {
+  const out: string[] = []
+  const { es, en } = GRAMMAR
+  const same = (what: string, a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => {
+    if ((a?.length ?? -1) !== (b?.length ?? -1)) out.push(what)
+  }
+  same('openers', es.openers, en.openers)
+  same('company', es.company, en.company)
+  same('codas', es.codas, en.codas)
+  same('story', es.story, en.story)
+  for (const st of Object.keys(es.banks) as Stage[]) {
+    for (const key of ['curated', 'actions', 'when', 'company'] as const) same(`${st}.${key}`, es.banks[st][key], en.banks[st][key])
+  }
+  return out
 }

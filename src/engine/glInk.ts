@@ -1,41 +1,41 @@
 /**
- * Dibujo con WebGL2.
+ * Drawing with WebGL2.
  *
- * `InkBatch` imita la pequeña parte de la API de Canvas 2D que usa el render
- * (trayectos con curvas de Bézier, trazos, elipses y texto). No rasteriza nada
- * en la CPU: cada curva de Bézier se guarda tal cual (cuatro puntos, un grosor y
- * un color) y la GPU la recorre; las manchas y los anillos se guardan como
- * «cápsulas» (dos extremos, un grosor y un color).
+ * `InkBatch` imitates the small part of the Canvas 2D API the renderer uses
+ * (paths with Bézier curves, strokes, ellipses and text). It rasterises nothing
+ * on the CPU: each Bézier curve is stored as is (four points, a width and a
+ * colour) and the GPU walks it; blots and rings are stored as "capsules" (two
+ * ends, a width and a colour).
  *
- * `GLStage` dibuja todo en dos llamadas instanciadas por capa. Para las
- * curvas, el vertex shader evalúa la Bézier en varios puntos y arma una cinta
- * del grosor del trazo. Cada curva lleva su cantidad de tramos según su largo
- * en pantalla; los vértices que le sobran se pliegan sobre el último punto y la
- * GPU los descarta sin rasterizar nada. Así se respeta el orden de dibujo (el
- * sendero rojo queda encima) y no se gastan tramos en curvas diminutas.
+ * `GLStage` draws everything in two instanced calls per layer. For curves, the
+ * vertex shader evaluates the Bézier at several points and builds a ribbon as
+ * wide as the stroke. Each curve carries its number of segments according to
+ * its on-screen length; its spare vertices fold onto the last point and the
+ * GPU discards them without rasterising anything. That keeps the drawing order
+ * (the red path stays on top) and wastes no segments on tiny curves.
  *
- * El texto no se puede dibujar así: se registra y se dibuja después en una capa
- * 2D liviana, encima.
+ * Text cannot be drawn this way: it is recorded and drawn afterwards on a light
+ * 2D layer on top.
  */
 
 /**
- * Floats por instancia: x0, y0, x1, y1, medio grosor, r, g, b, a.
- * Un medio grosor NEGATIVO pide extremos redondos (manchas de tinta); positivo,
- * extremos rectos (segmentos de un trazo: así calzan borde con borde y no se
- * superponen, que con transparencia dejaría «cuentas» en cada unión).
+ * Floats per instance: x0, y0, x1, y1, half width, r, g, b, a.
+ * A NEGATIVE half width asks for round ends (ink blots); positive, square ends
+ * (segments of a stroke: they fit edge to edge and do not overlap, which with
+ * transparency would leave "beads" at every joint).
  */
 const STRIDE = 9
 
-/** Floats por curva: x0, y0, x1, y1, x2, y2, x3, y3, medio grosor, r, g, b, a, tramos. */
+/** Floats per curve: x0, y0, x1, y1, x2, y2, x3, y3, half width, r, g, b, a, segments. */
 const CSTRIDE = 14
-/** Tramos máximos de una curva (los de las más largas). */
+/** Maximum segments of a curve (those of the longest). */
 const MAX_STEPS = 32
-/** Tramos según el largo en pantalla: uno cada ~14 px, entre 2 y 32. */
+/** Segments by on-screen length: one every ~14 px, between 2 and 32. */
 function stepsFor(len: number) {
   return Math.max(2, Math.min(MAX_STEPS, Math.ceil(len / 14)))
 }
 
-/** Un búfer creciente de floats. */
+/** A growable buffer of floats. */
 class Buf {
   data: Float32Array
   count = 0
@@ -45,7 +45,7 @@ class Buf {
   ) {
     this.data = new Float32Array(stride * initial)
   }
-  /** Devuelve el desplazamiento donde escribir una instancia nueva. */
+  /** Returns the offset where a new instance is written. */
   next(): number {
     if ((this.count + 1) * this.stride > this.data.length) {
       const grown = new Float32Array(this.data.length * 2)
@@ -56,7 +56,7 @@ class Buf {
   }
 }
 
-/** Un texto registrado para dibujar luego en la capa 2D. */
+/** A text recorded to be drawn later on the 2D layer. */
 export interface TextOp {
   text: string
   x: number
@@ -66,7 +66,7 @@ export interface TextOp {
   baseline: CanvasTextBaseline
   color: string
   alpha: number
-  /** Si se pidió con strokeText (el halo color papel). */
+  /** Whether it came from strokeText (the paper-coloured halo). */
   stroke: boolean
   lineWidth: number
 }
@@ -86,23 +86,23 @@ function parseColor(c: string): [number, number, number] {
 }
 
 /**
- * Lote de cápsulas que se comporta como un contexto 2D mínimo. El render le
- * habla igual que a un lienzo común (strokeStyle, lineWidth, beginPath,
+ * A batch of capsules that behaves like a minimal 2D context. The renderer
+ * talks to it as to an ordinary canvas (strokeStyle, lineWidth, beginPath,
  * bezierCurveTo, stroke…).
  */
 export class InkBatch {
-  /** Cápsulas: manchas de tinta y contornos de anillos. */
+  /** Capsules: ink blots and ring outlines. */
   caps = new Buf(STRIDE, 1024)
-  /** Curvas de Bézier, en el orden en que se trazan. */
+  /** Bézier curves, in the order they are stroked. */
   curves = new Buf(CSTRIDE, 4096)
   texts: TextOp[] = []
 
-  /** Instancias en total (para el diagnóstico). */
+  /** Total instances (for diagnostics). */
   get count() {
     return this.caps.count + this.curves.count
   }
 
-  // Estado al estilo Canvas 2D.
+  // Canvas 2D style state.
   strokeStyle = '#000'
   fillStyle = '#000'
   lineWidth = 1
@@ -113,22 +113,22 @@ export class InkBatch {
   textAlign: CanvasTextAlign = 'start'
   textBaseline: CanvasTextBaseline = 'alphabetic'
 
-  /** Píxeles de dispositivo por px CSS (para no dibujar líneas más finas que un píxel). */
+  /** Device pixels per CSS px (so no line is drawn thinner than a pixel). */
   dpr = 1
 
-  private path: number[] = [] // x0,y0,x1,y1,x2,y2,x3,y3 por curva; NaN marca moveTo
+  private path: number[] = [] // x0,y0,x1,y1,x2,y2,x3,y3 per curve; NaN marks moveTo
   private penX = 0
   private penY = 0
   private ellipses: number[] = [] // cx, cy, rx, ry, rot
 
-  /** Vacía el lote: se llama al empezar a reconstruir un dibujo. */
+  /** Empties the batch: called when a drawing starts being rebuilt. */
   reset() {
     this.caps.count = 0
     this.curves.count = 0
     this.texts.length = 0
   }
 
-  // ───── API de contexto 2D que usa el render ─────
+  // ───── 2D context API the renderer uses ─────
 
   setTransform(a: number) {
     this.dpr = a || 1
@@ -158,8 +158,8 @@ export class InkBatch {
     const [r, g, b] = parseColor(this.strokeStyle)
     let hw = this.lineWidth / 2
     let alpha = this.globalAlpha
-    // Una línea más fina que un píxel se dibuja de un píxel y más transparente:
-    // así conserva su «peso» visual sin parpadear.
+    // A line thinner than a pixel is drawn one pixel wide and more transparent:
+    // it keeps its visual "weight" without flickering.
     const minHw = 0.5 / this.dpr
     if (hw < minHw) {
       alpha *= hw / minHw
@@ -183,7 +183,7 @@ export class InkBatch {
       d[o + 12] = alpha
       d[o + 13] = stepsFor(len)
     }
-    // Contornos de círculos y elipses (el anillo de los nodos del sendero buscado).
+    // Outlines of circles and ellipses (the ring on the nodes of the marked path).
     const e = this.ellipses
     for (let i = 0; i < e.length; i += 5) {
       const [cx, cy, rx, ry, rot] = [e[i], e[i + 1], e[i + 2], e[i + 3], e[i + 4]]
@@ -215,7 +215,7 @@ export class InkBatch {
       const rx = e[i + 2]
       const ry = e[i + 3]
       const rot = e[i + 4]
-      // Una elipse se aproxima con una cápsula: largo = diferencia de radios.
+      // An ellipse is approximated by a capsule: length = difference of radii.
       const big = Math.max(rx, ry)
       const small = Math.min(rx, ry)
       const ang = rx >= ry ? rot : rot + Math.PI / 2
@@ -233,10 +233,10 @@ export class InkBatch {
     this.texts.push(this.textOp(text, x, y, true))
   }
   drawImage() {
-    // Los sellos no hacen falta con WebGL: el render no los usa en este modo.
+    // Stamps are not needed with WebGL: the renderer does not use them in this mode.
   }
 
-  // ───── Interno ─────
+  // ───── Internal ─────
 
   private textOp(text: string, x: number, y: number, stroke: boolean): TextOp {
     return {
@@ -292,8 +292,8 @@ void main() {
   vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
   vec2 nrm = vec2(-dir.y, dir.x);
   float pad = hw + u_soft;
-  // Con extremos rectos, el rectángulo no se estira a lo largo: los segmentos
-  // vecinos comparten exactamente el borde.
+  // With square ends, the rectangle is not stretched lengthwise: neighbouring
+  // segments share exactly the same edge.
   float ext = pad * caps;
   float along = mix(-ext, len + ext, a_corner.x);
   float side = a_corner.y * pad;
@@ -318,8 +318,8 @@ uniform float u_soft;
 uniform float u_alpha;
 out vec4 o;
 void main() {
-  // Distancia al segmento: con extremos redondos, una cápsula; con extremos
-  // rectos, solo cuenta la distancia lateral.
+  // Distance to the segment: with round ends, a capsule; with square ends,
+  // only the lateral distance counts.
   float dx = max(max(-v_local.x, v_local.x - v_len), 0.0) * v_caps;
   float dist = length(vec2(dx, v_local.y));
   float cover = clamp((v_hw - dist) / u_soft + 0.5, 0.0, 1.0);
@@ -328,10 +328,10 @@ void main() {
 }`
 
 /**
- * Vertex shader de las curvas: cada instancia es una Bézier cúbica. Con
- * gl_VertexID se elige el punto (t) y el lado de la cinta; la normal sale de la
- * derivada. Los extremos son rectos: curvas consecutivas comparten el punto y
- * la tangente, así que la cinta sigue sin costura.
+ * Curve vertex shader: each instance is a cubic Bézier. gl_VertexID picks the
+ * point (t) and the side of the ribbon; the normal comes from the derivative.
+ * Ends are square: consecutive curves share the point and the tangent, so the
+ * ribbon continues seamlessly.
  */
 const CURVE_VERT = `#version 300 es
 in vec4 a_a;
@@ -346,8 +346,8 @@ out float v_side;
 out float v_hw;
 out vec4 v_color;
 void main() {
-  // Los vértices de más (tramo > a_steps) quedan todos en t = 1: triángulos
-  // sin área, que la GPU descarta.
+  // Spare vertices (segment > a_steps) all land at t = 1: triangles with no
+  // area, which the GPU discards.
   float t = min(float(gl_VertexID / 2) / a_steps, 1.0);
   float side = (gl_VertexID % 2 == 0) ? -1.0 : 1.0;
   vec2 p0 = a_a.xy * u_xform.x + u_xform.yz;
@@ -390,16 +390,16 @@ interface Part {
   count: number
 }
 
-/** Una capa: sus curvas y sus cápsulas. */
+/** A layer: its curves and its capsules. */
 interface Layer {
   caps: Part
   curves: Part
 }
 
 /**
- * ¿Se puede dibujar con WebGL2? Se prueba en un lienzo descartable: si se le
- * pidiera WebGL al lienzo real y después fallara, ese lienzo ya no admitiría el
- * respaldo en 2D.
+ * Can WebGL2 be used? It is tested on a throwaway canvas: if WebGL were
+ * requested from the real canvas and then failed, that canvas would no longer
+ * accept the 2D fallback.
  */
 export function webglWorks(): boolean {
   try {
@@ -415,7 +415,7 @@ export function webglWorks(): boolean {
   }
 }
 
-/** El lienzo WebGL: sube lotes de cápsulas y los dibuja. */
+/** The WebGL canvas: uploads batches and draws them. */
 export class GLStage {
   private prog: WebGLProgram
   private curveProg: WebGLProgram
@@ -432,13 +432,13 @@ export class GLStage {
       this.cloc[u] = gl.getUniformLocation(this.curveProg, u)
     this.quad = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
-    // Cuatro esquinas de un rectángulo: x = 0…1 a lo largo, y = −1…1 a lo ancho.
+    // Four corners of a rectangle: x = 0…1 lengthwise, y = −1…1 across.
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW)
     gl.enable(gl.BLEND)
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA) // alfa premultiplicado
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA) // premultiplied alpha
   }
 
-  /** Sube (o reemplaza) el contenido de una capa. */
+  /** Uploads (or replaces) a layer's content. */
   upload(name: string, batch: InkBatch) {
     const gl = this.gl
     let layer = this.layers.get(name)
@@ -490,7 +490,7 @@ export class GLStage {
     return { vao, buf, count: 0 }
   }
 
-  /** Limpia el lienzo entero. */
+  /** Clears the whole canvas. */
   clear(pixelW: number, pixelH: number) {
     const gl = this.gl
     gl.viewport(0, 0, pixelW, pixelH)
@@ -499,16 +499,16 @@ export class GLStage {
   }
 
   /**
-   * Dibuja una capa. `xform` = [escala, tx, ty] lleva sus coordenadas a la
-   * pantalla (para deslizar el fantasma sin reconstruirlo). `soft` es el ancho
-   * del borde suavizado en px CSS: ~1 px de dispositivo para líneas nítidas,
-   * más para el fantasma desenfocado.
+   * Draws a layer. `xform` = [scale, tx, ty] maps its coordinates to the
+   * screen (to slide the ghost without rebuilding it). `soft` is the width of
+   * the antialiased edge in CSS px: ~1 device px for crisp lines, more for the
+   * blurred ghost.
    */
   draw(name: string, W: number, H: number, xform: [number, number, number], soft: number, alpha: number) {
     const layer = this.layers.get(name)
     if (!layer) return
     const gl = this.gl
-    // Primero las curvas (los senderos), después las cápsulas (manchas y anillos).
+    // Curves first (the paths), then the capsules (blots and rings).
     gl.useProgram(this.curveProg)
     gl.uniform2f(this.cloc.u_res, W, H)
     gl.uniform3f(this.cloc.u_xform, xform[0], xform[1], xform[2])
@@ -531,7 +531,7 @@ export class GLStage {
   }
 }
 
-/** Declara atributos por instancia de un búfer intercalado. */
+/** Declares per-instance attributes of an interleaved buffer. */
 function instanced(gl: WebGL2RenderingContext, prog: WebGLProgram, stride: number) {
   return (name: string, size: number, offset: number) => {
     const l = gl.getAttribLocation(prog, name)
@@ -558,7 +558,7 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram 
   return p
 }
 
-/** Dibuja en un contexto 2D los textos registrados por un lote. */
+/** Draws on a 2D context the texts recorded by a batch. */
 export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, texts: TextOp[]) {
   for (const t of texts) {
     ctx.font = t.font

@@ -58,16 +58,16 @@ button {
   outline-offset: 3px;
 }
 
-/* ───────── Escenario ───────── */
+/* ───────── Stage ───────── */
 
 .app {
   position: fixed;
   inset: 0;
 }
 
-/* El fondo es UNA imagen estática compuesta por backdrop.ts (papel, atardecer,
-   marca de agua, óxido, viñeta y marcas de corte). Mientras se genera, el color
-   de papel liso. */
+/* The background is ONE static image composed by backdrop.ts (paper, dusk,
+   watermark, rust, vignette and crop marks). While it is generated, the plain
+   paper colour. */
 .stage {
   position: absolute;
   inset: 0;
@@ -113,7 +113,7 @@ button {
   pointer-events: none;
 }
 
-/* Notas al margen, como en una edición antigua. */
+/* Margin notes, as in an old edition. */
 .margin {
   position: fixed;
   top: 50%;
@@ -139,8 +139,8 @@ button {
   font-variant-numeric: oldstyle-nums;
 }
 
-/* Ficha del recorrido de una vida. Cada vida lleva su tinta: rojo de
-   rubricación la primera, azul de tinta ferrogálica la segunda. */
+/* The card of a life's journey. Each life has its ink: rubrication red for
+   the first, iron-gall blue for the second. */
 .journey {
   --rubric: rgb(168, 58, 34);
   --iron: rgb(46, 74, 112);
@@ -316,7 +316,7 @@ button {
   background: rgba(46, 74, 112, 0.05);
 }
 
-/* La opción que eligió la otra vida, en la misma decisión. */
+/* The option the other life chose, at the same decision. */
 .journey-chip.is-other {
   border-color: color-mix(in srgb, var(--iron) 45%, transparent);
   color: var(--iron);
@@ -384,7 +384,7 @@ button {
   border-color: var(--life);
 }
 
-/* Donde se separan las dos vidas: un anillo azul alrededor del punto. */
+/* Where the two lives part: a blue ring around the dot. */
 .journey-steps li.is-split {
   box-shadow: 0 0 0 2px rgba(248, 244, 234, 1), 0 0 0 3px var(--iron);
 }
@@ -458,7 +458,7 @@ button {
   }
 }
 
-/* Ecos: una frase breve que aparece y se desvanece. */
+/* Echoes: a short sentence that appears and fades away. */
 .echo {
   position: fixed;
   left: 50%;
@@ -492,7 +492,7 @@ button {
   }
 }
 
-/* ───────── Isla ───────── */
+/* ───────── Island ───────── */
 
 .island-wrap {
   position: fixed;
@@ -516,7 +516,7 @@ button {
     0 10px 30px -12px rgba(30, 20, 10, 0.55),
     0 2px 6px -2px rgba(30, 20, 10, 0.3);
   max-width: calc(100vw - 32px);
-  /* El panel queda centrado mientras la isla crece o se encoge alrededor. */
+  /* The pane stays centred while the island grows or shrinks around it. */
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -527,7 +527,7 @@ button {
   border-radius: 22px;
 }
 
-/* Tamaño y radio con una curva que se pasa apenas y vuelve, como un resorte. */
+/* Size and radius on a curve that overshoots slightly and comes back, like a spring. */
 .island.is-animated {
   transition:
     width 0.42s cubic-bezier(0.32, 1.22, 0.42, 1),
@@ -580,7 +580,7 @@ button {
   width: 48px;
 }
 
-/* A tamaño chico, un trazo más fino para que los senderos no se empasten. */
+/* At small sizes, a thinner stroke so the paths do not clog. */
 .island-compact .logo path {
   stroke-width: 0.6;
 }
@@ -611,7 +611,7 @@ button {
   }
 }
 
-/* Menú desplegado */
+/* Open menu */
 
 .island-menu {
   width: min(440px, calc(100vw - 32px));
@@ -699,12 +699,12 @@ button {
   font-style: italic;
 }
 
-/* Sendero al azar: una acción, se distingue con el ámbar de la isla. */
+/* Random path: an action, set apart with the island amber. */
 .tile-action svg {
   color: var(--amber);
 }
 
-/* Buscar tu sendero */
+/* Find your path */
 .menu-search {
   display: flex;
   align-items: center;
@@ -831,7 +831,7 @@ button {
   color: var(--island-text);
 }
 
-/* Lectura */
+/* Reader */
 
 .island-reader {
   width: min(620px, calc(100vw - 32px));
@@ -904,7 +904,7 @@ button {
   text-wrap: pretty;
 }
 
-/* Fórmulas de la sección Lógica */
+/* Formulas of the Logic section */
 .formulas {
   margin: 12px 0 0;
   display: grid;
@@ -934,7 +934,7 @@ button {
   font-style: italic;
 }
 
-/* Panel de evaluación en vivo */
+/* Live evaluation panel */
 .logic-panel {
   margin-top: 26px;
   padding: 16px 16px 8px;
@@ -1004,7 +1004,7 @@ button {
   color: var(--island-faint);
 }
 
-/* ───────── Lecturas inferiores ───────── */
+/* ───────── Bottom readouts ───────── */
 
 .readout {
   position: fixed;
@@ -1051,7 +1051,7 @@ button {
   opacity: 0;
 }
 
-/* ───────── Pantallas angostas ───────── */
+/* ───────── Narrow screens ───────── */
 
 @media (max-width: 720px) {
   .hint {
@@ -1065,8 +1065,8 @@ button {
   }
 }
 
-/* Celulares: la ficha pasa a ser una hoja que sale desde abajo, con botones
-   más grandes; se puede deslizar el dedo para pasar de decisión. */
+/* Phones: the card becomes a sheet rising from the bottom, with larger
+   buttons; swiping sideways changes decision. */
 @media (max-width: 560px) {
   .journey {
     left: 0;
@@ -1122,7 +1122,7 @@ button {
   .journey-link {
     min-height: 36px;
   }
-  /* Con la hoja abierta, las lecturas de abajo quedarían tapadas. */
+  /* With the sheet open, the bottom readouts would be covered. */
   .journey ~ .readout {
     display: none;
   }
@@ -1148,7 +1148,7 @@ button {
 }
 
 @media (max-width: 460px) {
-  /* La píldora compacta: solo el logo y el punto de la deriva. */
+  /* The compact pill: only the logo and the drift dot. */
   .island-compact > svg {
     display: none;
   }

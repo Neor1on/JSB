@@ -1,14 +1,14 @@
 /**
- * Luciérnagas: motas de luz cálida que flotan delante y detrás del jardín.
- * Responden al movimiento de la cámara con paralaje según su profundidad, así que
- * al acercarse fluyen hacia afuera y dan sensación de viaje.
+ * Fireflies: specks of warm light floating in front of and behind the garden.
+ * They react to camera motion with parallax according to their depth, so when
+ * zooming in they flow outwards and give a sense of travel.
  */
 import { makeCanvas, type Ctx2D } from './renderer'
 
 interface Mote {
   x: number
   y: number
-  /** Profundidad 0.2 (lejos) … 1 (cerca): cuánto las afecta la cámara. */
+  /** Depth 0.2 (far) … 1 (near): how much the camera affects them. */
   z: number
   size: number
   phase: number
@@ -35,7 +35,7 @@ export class Motes {
     this.setCount(this.count)
   }
 
-  /** Cantidad de luciérnagas: la ajusta el control de calidad. */
+  /** Number of fireflies: set by the quality control. */
   setCount(n: number) {
     this.count = n
     while (this.motes.length > n) this.motes.pop()
@@ -56,7 +56,7 @@ export class Motes {
     }
   }
 
-  /** `ratio`: aumento de la cámara en este cuadro; (dx, dy): desplazamiento en px. */
+  /** `ratio`: camera magnification this frame; (dx, dy): shift in px. */
   update(dt: number, time: number, ratio: number, dx: number, dy: number) {
     const hw = this.W / 2
     const hh = this.H / 2
@@ -65,17 +65,17 @@ export class Motes {
       const r = Math.pow(ratio, m.z * 0.8)
       m.x = m.x * r + dx * m.z * 0.8
       m.y = m.y * r + dy * m.z * 0.8
-      // Deriva propia, lenta, como en el aire de una tarde.
+      // Their own slow drift, as in the air of an evening.
       m.x += Math.sin(time * 0.21 * m.speed + m.phase) * 6 * dt
       m.y += Math.cos(time * 0.17 * m.speed + m.phase * 1.3) * 5 * dt - 1.2 * dt
 
       const out = Math.abs(m.x) > hw + 40 || Math.abs(m.y) > hh + 40
       if (out) {
         if (ratio > 1.0005) {
-          // Acercándose: renacen cerca del centro y fluyen hacia afuera.
+          // Zooming in: they are reborn near the centre and flow outwards.
           this.motes[i] = this.spawn((Math.random() * 2 - 1) * 0.35, (Math.random() * 2 - 1) * 0.35)
         } else if (ratio < 0.9995) {
-          // Alejándose: entran por los bordes.
+          // Zooming out: they come in from the edges.
           const edge = Math.random() < 0.5
           const s = Math.random() < 0.5 ? -1 : 1
           this.motes[i] = edge
@@ -91,7 +91,7 @@ export class Motes {
   render(dpr: number, time: number) {
     const { ctx } = this
     if (this.motes.length === 0) {
-      // Sin luciérnagas no hace falta limpiar el lienzo en cada cuadro.
+      // Without fireflies there is no need to clear the canvas every frame.
       if (!this.cleared) {
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -105,7 +105,7 @@ export class Motes {
     this.draw(time)
   }
 
-  /** Dibuja las luciérnagas sin limpiar antes (cuando comparten capa con otros dibujos). */
+  /** Draws the fireflies without clearing first (when they share a layer with other drawings). */
   draw(time: number) {
     const { ctx } = this
     const cx = this.W / 2

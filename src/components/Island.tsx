@@ -9,7 +9,9 @@ import {
   type SVGProps,
 } from 'react'
 import { SECTIONS, type SectionId } from '../content'
-import { checkName } from '../lifeDecisions'
+import { LANG_NAME, LANGS, useLang, type Lang } from '../i18n'
+import { checkName, MAX_NAME_LEN, type NameError as NameErrorCode } from '../lifeDecisions'
+import { STRINGS } from '../strings'
 import { LabyrinthLogo } from './LabyrinthLogo'
 import { LogicPanel } from './LogicPanel'
 import type { EngineStatus } from '../engine/GardenCore'
@@ -43,14 +45,15 @@ const ICONS: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
 }
 
 /*
- * La animación de la isla es solo CSS: la isla toma el tamaño medido del panel
- * que muestra y lo transiciona con una curva con un leve rebote; el panel nuevo
- * aparece con un fundido. Así no hace falta una librería de animación.
+ * The island's animation is CSS only: the island takes the measured size of the
+ * pane it shows and transitions to it on a curve with a slight bounce; the new
+ * pane fades in. No animation library needed.
  */
 
+export type SpeedId = 'muy-lenta' | 'lenta' | 'media' | 'rapida'
+
 export interface SpeedOption {
-  id: string
-  label: string
+  id: SpeedId
   multiplier: number
 }
 
@@ -59,13 +62,14 @@ interface Props {
   sound: boolean
   status: EngineStatus
   speeds: readonly SpeedOption[]
-  speed: string
-  onSpeed: (id: string) => void
+  speed: SpeedId
+  onSpeed: (id: SpeedId) => void
   onToggleAuto: () => void
   onToggleSound: () => void
   onPresent: () => void
   onRandom: () => void
   onSearch: (text: string) => void
+  onLang: (lang: Lang) => void
 }
 
 export function Island({
@@ -80,19 +84,23 @@ export function Island({
   onPresent,
   onRandom,
   onSearch,
+  onLang,
 }: Props) {
+  const lang = useLang()
+  const t = STRINGS[lang]
+  const sections = SECTIONS[lang]
   const [state, setState] = useState<IslandState>('compact')
   const [query, setQuery] = useState('')
-  const [queryError, setQueryError] = useState<string | null>(null)
+  const [queryError, setQueryError] = useState<NameErrorCode | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const leaveTimer = useRef<number>(0)
   const isReader = state !== 'compact' && state !== 'menu'
   const kind = isReader ? 'reader' : state
-  const section = isReader ? SECTIONS.find((s) => s.id === state)! : null
+  const section = isReader ? sections.find((s) => s.id === state)! : null
 
   const collapse = useCallback(() => setState('compact'), [])
 
-  // Medir el panel visible para que la isla transicione hacia su tamaño.
+  // Measure the visible pane so the island transitions to its size.
   const paneRef = useRef<HTMLElement | null>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   const sized = useRef(false)
@@ -105,7 +113,7 @@ export function Island({
     ro.observe(el)
     return () => ro.disconnect()
   }, [state])
-  // La primera medición no se anima.
+  // The first measurement is not animated.
   useEffect(() => {
     if (size) sized.current = true
   }, [size])
@@ -113,7 +121,7 @@ export function Island({
     paneRef.current = el
   }
 
-  // Cerrar con Escape o tocando fuera de la isla.
+  // Close with Escape or by tapping outside the island.
   useEffect(() => {
     if (state === 'compact') return
     const onKey = (e: KeyboardEvent) => {
@@ -130,7 +138,7 @@ export function Island({
     }
   }, [state, collapse])
 
-  // Al pasar el mouse se despliega el menú; al salir vuelve a la píldora.
+  // Hovering opens the menu; leaving returns to the pill.
   const onEnter = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse') return
     window.clearTimeout(leaveTimer.current)
@@ -138,7 +146,7 @@ export function Island({
   }
   const onLeave = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse') return
-    // Mientras se escribe una búsqueda, la isla no se cierra al salir el mouse.
+    // While a search is being typed, the island stays open when the mouse leaves.
     if (document.activeElement instanceof HTMLInputElement && ref.current?.contains(document.activeElement)) return
     window.clearTimeout(leaveTimer.current)
     leaveTimer.current = window.setTimeout(() => {
@@ -160,7 +168,7 @@ export function Island({
   }
 
   const level = status.level
-  const statusLabel = level === 0 ? 'Presente' : level > 0 ? `+${level}` : `−${-level}`
+  const statusLabel = level === 0 ? t.present : level > 0 ? `+${level}` : `−${-level}`
 
   return (
     <div className="island-wrap">
@@ -177,13 +185,13 @@ export function Island({
               ref={setPane}
               type="button"
               className="island-pane island-compact"
-              aria-label="Abrir menú"
+              aria-label={t.island.open}
               aria-expanded={false}
               onClick={() => setState('menu')}
             >
               <LabyrinthLogo className="logo" />
               <span className="sep" />
-              {SECTIONS.map((s) => {
+              {sections.map((s) => {
                 const Icon = ICONS[s.id]
                 return <Icon key={s.id} />
               })}
@@ -195,11 +203,11 @@ export function Island({
             <div key="menu" ref={setPane} className="island-pane island-menu">
               <div className="menu-head">
                 <LabyrinthLogo className="logo" />
-                <span className="menu-title">El jardín de senderos que se bifurcan</span>
+                <span className="menu-title">{t.title}</span>
                 <span className="menu-status">{statusLabel}</span>
               </div>
-              <ul className="menu-grid" aria-label="Secciones">
-                {SECTIONS.map((s) => {
+              <ul className="menu-grid" aria-label={t.island.sections}>
+                {sections.map((s) => {
                   const Icon = ICONS[s.id]
                   return (
                     <li key={s.id}>
@@ -224,8 +232,8 @@ export function Island({
                   >
                     <DiceIcon width={20} height={20} />
                     <span className="tile-text">
-                      <span className="tile-label">Sendero al azar</span>
-                      <span className="tile-sub">Saltar a cualquier rama</span>
+                      <span className="tile-label">{t.island.random}</span>
+                      <span className="tile-sub">{t.island.randomSub}</span>
                     </span>
                   </button>
                 </li>
@@ -239,25 +247,25 @@ export function Island({
                     setQuery(e.target.value)
                     setQueryError(null)
                   }}
-                  placeholder="Buscar tu sendero: un nombre"
-                  aria-label="Buscar el sendero de un nombre"
+                  placeholder={t.island.searchPlaceholder}
+                  aria-label={t.island.searchLabel}
                   aria-invalid={queryError ? true : undefined}
                   aria-describedby={queryError ? 'search-error' : undefined}
-                  maxLength={40}
+                  maxLength={MAX_NAME_LEN}
                   autoComplete="off"
                   spellCheck={false}
                 />
                 <button type="submit" disabled={!query.trim()}>
-                  Ir
+                  {t.island.go}
                 </button>
               </form>
               {queryError && (
                 <p id="search-error" className="menu-search-error" role="alert">
-                  {queryError}
+                  {t.errors[queryError]}
                 </p>
               )}
-              <div className="menu-speed" role="radiogroup" aria-label="Velocidad de la deriva">
-                <span className="menu-speed-label">Velocidad</span>
+              <div className="menu-speed" role="radiogroup" aria-label={t.island.speedGroup}>
+                <span className="menu-speed-label">{t.island.speedLabel}</span>
                 <div className="segmented">
                   {speeds.map((o) => (
                     <button
@@ -268,7 +276,25 @@ export function Island({
                       className={speed === o.id ? 'is-on' : undefined}
                       onClick={() => onSpeed(o.id)}
                     >
-                      {o.label}
+                      {t.speeds[o.id]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="menu-speed menu-lang" role="radiogroup" aria-label={t.island.langLabel}>
+                <span className="menu-speed-label">{t.island.langLabel}</span>
+                <div className="segmented">
+                  {LANGS.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      role="radio"
+                      lang={l}
+                      aria-checked={lang === l}
+                      className={lang === l ? 'is-on' : undefined}
+                      onClick={() => onLang(l)}
+                    >
+                      {LANG_NAME[l]}
                     </button>
                   ))}
                 </div>
@@ -276,11 +302,11 @@ export function Island({
               <div className="menu-controls">
                 <button type="button" onClick={onToggleAuto} aria-pressed={auto}>
                   {auto ? <PauseIcon /> : <PlayIcon />}
-                  <span>{auto ? 'Pausar' : 'Reanudar'}</span>
+                  <span>{auto ? t.island.pause : t.island.resume}</span>
                 </button>
                 <button type="button" onClick={onToggleSound} aria-pressed={sound}>
                   {sound ? <SoundOnIcon /> : <SoundOffIcon />}
-                  <span>{sound ? 'Sonido' : 'Silencio'}</span>
+                  <span>{sound ? t.island.sound : t.island.silence}</span>
                 </button>
                 <button
                   type="button"
@@ -290,7 +316,7 @@ export function Island({
                   }}
                 >
                   <PresentIcon />
-                  <span>Volver al presente</span>
+                  <span>{t.island.toPresent}</span>
                 </button>
               </div>
             </div>
@@ -305,11 +331,11 @@ export function Island({
               aria-labelledby="reader-title"
             >
               <header className="reader-head">
-                <button type="button" className="icon-btn" onClick={() => setState('menu')} aria-label="Volver al menú">
+                <button type="button" className="icon-btn" onClick={() => setState('menu')} aria-label={t.island.backToMenu}>
                   <BackIcon />
                 </button>
                 <h2 id="reader-title">{section.title}</h2>
-                <button type="button" className="icon-btn" onClick={collapse} aria-label="Cerrar">
+                <button type="button" className="icon-btn" onClick={collapse} aria-label={t.island.close}>
                   <CloseIcon />
                 </button>
               </header>

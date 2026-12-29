@@ -1,25 +1,25 @@
 import { hash32, rng } from './random'
 
 /**
- * Un "abanico" es la unidad del fractal: el instante de una decisión, en el que
- * un sendero se abre en muchos senderos simultáneos. Vive en coordenadas locales:
- * el nodo de entrada en (0, 0) y una altura total de 1 (y ∈ [-0.5, 0.5]).
+ * A "fan" is the unit of the fractal: the instant of a decision, where one
+ * path opens into many simultaneous paths. It lives in local coordinates: the
+ * entry node at (0, 0) and a total height of 1 (y ∈ [-0.5, 0.5]).
  *
- * Cada sendero es una curva en S que nace del nodo y llega horizontal a su altura
- * (`xs`, `y`), seguida de una ondulación suave hasta (`x1`, `y1`), donde desemboca
- * en otro abanico idéntico, escalado para caber entre sus vecinos. Para dibujarlo
- * como un pincel que se afina se guarda partido en cuatro tramos precalculados.
+ * Each path is an S-curve born at the node that arrives level at its height
+ * (`xs`, `y`), followed by a soft wave up to (`x1`, `y1`), where it flows into
+ * another identical fan, scaled to fit between its neighbours. To draw it as a
+ * tapering brush it is stored split into four precomputed segments.
  */
 export interface FanPath {
   index: number
-  /** Orden de aparición: los de rango bajo se ven de lejos, los demás al acercarse. */
+  /** Order of appearance: low ranks are seen from afar, the rest when zooming in. */
   rank: number
   y: number
   xs: number
   x1: number
   y1: number
   childScale: number
-  /** Cuatro tramos de [c1x, c1y, c2x, c2y, ex, ey]; el inicio de cada uno es el fin del anterior. */
+  /** Four segments of [c1x, c1y, c2x, c2y, ex, ey]; each one starts where the previous ends. */
   seg: Float32Array
 }
 
@@ -28,18 +28,18 @@ export interface Fan {
   n: number
   spacing: number
   paths: FanPath[]
-  /** Fragmento de texto asociado a un sendero (índice del sendero y del texto). */
+  /** Text fragment attached to a path (index of the path and of the text). */
   fragment: { path: number; text: number } | null
 }
 
 const N_MIN = 16
 const N_MAX = 24
 
-// ───────── Memoria ─────────
-// Los abanicos se generan al entrar en pantalla y se olvidan cuando dejan de
-// usarse: el Map conserva el orden de uso, así que los primeros son los más
-// viejos. Como la generación es determinista, volver a un lugar ya visitado
-// reconstruye exactamente lo mismo.
+// ───────── Memory ─────────
+// Fans are generated when they come on screen and forgotten when no longer
+// used: the Map keeps the order of use, so the first ones are the oldest.
+// Since generation is deterministic, returning to a place already visited
+// rebuilds exactly the same thing.
 
 const cache = new Map<number, Fan>()
 const CACHE_LIMIT = 1200
@@ -66,9 +66,9 @@ function evictOldest(count: number) {
 }
 
 /**
- * Generación con presupuesto por cuadro: el render pide abanicos con `tryGetFan`
- * y, si ya se generaron demasiados en este cuadro, los nuevos esperan al
- * siguiente. Así nunca se crea medio nivel de golpe.
+ * Generation with a per-frame budget: the renderer asks for fans with
+ * `tryGetFan` and, if too many were generated this frame, new ones wait for the
+ * next. So half a level is never created at once.
  */
 let buildBudget = Infinity
 
@@ -89,9 +89,9 @@ export function cacheSize() {
 }
 
 /**
- * Los hijos se derivan de la semilla del padre. La excepción son los pasados
- * generados al alejarse: el abanico que ya existía se "cuelga" de un padre nuevo
- * sin cambiar su forma, registrando aquí qué hijo ocupa ese sendero.
+ * Children derive from the parent's seed. The exception are the pasts
+ * generated when zooming out: the fan that already existed is "hung" from a new
+ * parent without changing its shape, recording here which child holds that path.
  */
 const overrides = new Map<number, Map<number, number>>()
 
@@ -144,7 +144,7 @@ function buildFan(seed: number): Fan {
   return { seed, n, spacing, paths, fragment }
 }
 
-/** Parte una cúbica en t = ½ (de Casteljau) y devuelve los controles de ambas mitades. */
+/** Splits a cubic at t = ½ (de Casteljau) and returns the controls of both halves. */
 function split(
   x0: number, y0: number, x1: number, y1: number,
   x2: number, y2: number, x3: number, y3: number,
@@ -159,9 +159,9 @@ function split(
 }
 
 /**
- * Cuatro tramos para el pincel: la curva en S desde el nodo y la ondulación hasta
- * la próxima decisión, cada una partida en dos mitades. Cada tramo guarda
- * [c1x, c1y, c2x, c2y, ex, ey]; su inicio es el fin del anterior.
+ * Four segments for the brush: the S-curve from the node and the wave up to the
+ * next decision, each split in two halves. Each segment stores
+ * [c1x, c1y, c2x, c2y, ex, ey]; it starts where the previous one ends.
  */
 function segments(xs: number, y: number, x1: number, y1: number): Float32Array {
   const m = xs * 0.5
@@ -173,10 +173,10 @@ function segments(xs: number, y: number, x1: number, y1: number): Float32Array {
 }
 
 /**
- * Muestreo del punto más lejano: primero el sendero central, después el que esté
- * más lejos de todos los ya elegidos. Así, al acercarse, los nuevos senderos
- * aparecen repartidos entre los existentes y no amontonados. El orden depende
- * solo de la cantidad de senderos, así que se calcula una vez por cada `n`.
+ * Farthest-point sampling: first the central path, then the one farthest from
+ * all those already chosen. So, when zooming in, new paths appear spread among
+ * the existing ones rather than bunched together. The order depends only on the
+ * number of paths, so it is computed once per `n`.
  */
 const rankOrders = new Map<number, Uint8Array>()
 
@@ -194,7 +194,7 @@ function rankOrder(n: number): Uint8Array {
     for (let i = 0; i < n; i++) {
       if (dist[i] < 0) continue
       dist[i] = Math.min(dist[i], Math.abs(i - pick))
-      // Desempate estable: entre iguales, alternar hacia arriba y abajo.
+      // Stable tie-break: among equals, alternate up and down.
       const d = dist[i] + (i % 2) * 1e-3
       if (d > bestD) {
         bestD = d
@@ -211,5 +211,5 @@ function assignRanks(paths: FanPath[]) {
   rankOrder(paths.length).forEach((idx, rank) => (paths[idx].rank = rank))
 }
 
-/** Bounding box del abanico con sus descendientes, en unidades locales. */
+/** Bounding box of the fan and its descendants, in local units. */
 export const FAN_BOUNDS = { left: -0.01, right: 1.3, half: 0.56 }

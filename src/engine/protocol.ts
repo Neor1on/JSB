@@ -1,12 +1,13 @@
+import type { Lang } from '../i18n'
 import type { CoreEvent } from './GardenCore'
 
 /**
- * Mensajes entre la interfaz (hilo principal) y el motor (Web Worker).
- * La interfaz solo envía comandos y eventos de entrada; el motor responde con
- * eventos y, para los comandos que devuelven algo, con una respuesta por `id`.
+ * Messages between the interface (main thread) and the engine (Web Worker).
+ * The interface only sends commands and input events; the engine answers with
+ * events and, for commands that return something, with a reply by `id`.
  */
 
-/** Métodos del núcleo que se pueden invocar desde la interfaz. */
+/** Core methods the interface may call. */
 export const CORE_METHODS = [
   'reset',
   'returnToPresent',
@@ -18,6 +19,7 @@ export const CORE_METHODS = [
   'whatIf',
   'clearSecond',
   'setOcclusion',
+  'setLang',
   'setAuto',
   'setSpeed',
   'zoomBy',
@@ -36,9 +38,9 @@ export type CoreMethod = (typeof CORE_METHODS)[number]
 export interface InitMessage {
   type: 'init'
   canvases: { ghost: OffscreenCanvas; main: OffscreenCanvas; motes: OffscreenCanvas }
-  fragments: readonly string[]
+  lang: Lang
   opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean }
-  /** Hoja de estilos de Google Fonts, para cargar la tipografía de los rótulos dentro del Worker. */
+  /** URL of the label font file, to load it inside the Worker. */
   fontUrl?: string
 }
 
@@ -46,7 +48,7 @@ export interface CallMessage {
   type: 'call'
   method: CoreMethod
   args: unknown[]
-  /** Presente solo si se espera una respuesta. */
+  /** Present only when a reply is expected. */
   id?: number
 }
 

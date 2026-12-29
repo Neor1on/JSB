@@ -1,57 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GardenCanvas } from './components/GardenCanvas'
-import { Island, type SpeedOption } from './components/Island'
+import { Island, type SpeedId, type SpeedOption } from './components/Island'
 import { ECHOES } from './content'
 import { JourneyCard, type JourneyState } from './components/JourneyCard'
 import type { EngineHandle } from './engine/EngineClient'
 import type { CoreEvent, EngineStatus, LifeSlot, SearchResult } from './engine/GardenCore'
+import type { LifeError } from './strings'
 import type { Soundscape } from './engine/soundscape'
 import { Backdrop, DUSK_STEPS } from './backdrop'
-import { roman } from './paper'
+import { initialLang, LangContext, saveLang, type Lang } from './i18n'
+import { stepText } from './lifeDecisions'
 import { STAGE_LABEL, stageOf } from './lifeTexts'
+import { STRINGS } from './strings'
 
 const prefersReducedMotion =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Todas un 40 % más rápidas que en la versión anterior. */
+/** Drift speeds (labels live in strings.ts). */
 const SPEEDS: readonly SpeedOption[] = [
-  { id: 'muy-lenta', label: 'Muy lenta', multiplier: 1.5 },
-  { id: 'lenta', label: 'Lenta', multiplier: 1.75 },
-  { id: 'media', label: 'Media', multiplier: 2.0 },
-  { id: 'rapida', label: 'Rápida', multiplier: 3.5 },
+  { id: 'muy-lenta', multiplier: 1.5 },
+  { id: 'lenta', multiplier: 1.75 },
+  { id: 'media', multiplier: 2.0 },
+  { id: 'rapida', multiplier: 3.5 },
 ]
 const SPEED_KEY = 'jardin.velocidad'
 
-/** La preferencia de velocidad se recuerda en este navegador (si se puede). */
-function loadSpeed(): string {
+/** The speed preference is remembered in this browser (when possible). */
+function loadSpeed(): SpeedId {
   try {
     const v = localStorage.getItem(SPEED_KEY)
-    if (v && SPEEDS.some((o) => o.id === v)) return v
+    const opt = SPEEDS.find((o) => o.id === v)
+    if (opt) return opt.id
   } catch {
-    /* almacenamiento no disponible */
+    /* storage unavailable */
   }
   return 'media'
 }
 
-/** Cada cuántas decisiones aparece un eco en pantalla. */
+/** How many decisions between two echoes on screen. */
 const ECHO_EVERY = 3
-
-function marginLeft(level: number) {
-  const stage = STAGE_LABEL[stageOf(level)]
-  if (level === 0) return `Presente · ${stage}`
-  return level > 0 ? `Decisión ${roman(level)} · ${stage}` : `${roman(level)} antes del presente · ${stage}`
-}
 
 function folio(seed: number) {
   const h = (seed >>> 0).toString(16).padStart(8, '0')
-  return `Folio ${h.slice(0, 4)}·${h.slice(4)}`
-}
-
-function levelText(level: number) {
-  if (level === 0) return 'Presente'
-  const n = Math.abs(level)
-  const word = n === 1 ? 'decisión' : 'decisiones'
-  return level > 0 ? `${n} ${word} adelante` : `${n} ${word} atrás`
+  return `${h.slice(0, 4)}·${h.slice(4)}`
 }
 
 function magnitudeExponent(m: number) {
@@ -65,7 +56,7 @@ export default function App() {
   const soundRef = useRef<Soundscape | null>(null)
   const levelRef = useRef(0)
   const movingRef = useRef(true)
-  /** Si la deriva avanza de verdad: se apaga también cuando el mouse la frena. */
+  /** Whether the drift is really moving: also off while the mouse holds it. */
   const [running, setRunning] = useState(!prefersReducedMotion)
   const runningRef = useRef(running)
   runningRef.current = running
@@ -78,29 +69,33 @@ export default function App() {
     trail: null,
   })
   const [speed, setSpeed] = useState(loadSpeed)
-  const [echo, setEcho] = useState<{ text: string; key: number } | null>(null)
-  /** El sendero de un nombre, marcado en rojo en el jardín, y el paso que se está leyendo. */
+  const [echo, setEcho] = useState<{ index: number; key: number } | null>(null)
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const langRef = useRef(lang)
+  langRef.current = lang
+  const t = STRINGS[lang]
+  /** The marked lives (red and blue) and the step being read. */
   const [journey, setJourney] = useState<JourneyState | null>(null)
   const journeyRef = useRef(journey)
   journeyRef.current = journey
   const [hint, setHint] = useState(true)
   const [fading, setFading] = useState(false)
 
-  // Eventos que llegan del motor (desde el Worker o desde el hilo principal).
+  // Events from the engine (from the Worker or the main thread).
   const onEngineEvent = useCallback((e: CoreEvent) => {
     switch (e.type) {
       case 'status': {
         const st = e.status
-        // El tono infinito sigue al zoom; cada decisión cruzada deja una nota en los ecos.
+        // The endless tone follows the zoom; each decision crossed leaves a note in the echoes.
         const sound = soundRef.current
         sound?.update(st.magnitude * Math.LN10)
         if (st.level !== levelRef.current) {
           sound?.note(st.level - levelRef.current)
           levelRef.current = st.level
-          // Cada tantas decisiones, un eco breve en el centro de la página.
+          // Every few decisions, a short echo in the middle of the page.
           if (st.level !== 0 && st.level % ECHO_EVERY === 0) {
-            const i = Math.abs(Math.floor(st.level / ECHO_EVERY) + (st.seed % 7)) % ECHOES.length
-            setEcho({ text: ECHOES[i], key: Date.now() })
+            const i = Math.abs(Math.floor(st.level / ECHO_EVERY) + (st.seed % 7)) % ECHOES.es.length
+            setEcho({ index: i, key: Date.now() })
           }
         }
         setStatus(st)
@@ -110,7 +105,7 @@ export default function App() {
         setRunning(e.running)
         break
       case 'motion':
-        // Cámara quieta: la música entra en su capa de pausa; al moverse, vuelve a fluir.
+        // Camera still: the music enters its pause layer; moving, it flows again.
         movingRef.current = e.moving
         soundRef.current?.setMoving(e.moving)
         break
@@ -131,7 +126,7 @@ export default function App() {
     return () => window.clearTimeout(t)
   }, [echo])
 
-  const changeSpeed = useCallback((id: string) => {
+  const changeSpeed = useCallback((id: SpeedId) => {
     const opt = SPEEDS.find((o) => o.id === id)
     if (!opt) return
     setSpeed(id)
@@ -139,9 +134,21 @@ export default function App() {
     try {
       localStorage.setItem(SPEED_KEY, id)
     } catch {
-      /* almacenamiento no disponible */
+      /* storage unavailable */
     }
   }, [])
+
+  // Switching language: interface, sections, drawn texts and the page itself.
+  const changeLang = useCallback((l: Lang) => {
+    setLang(l)
+    saveLang(l)
+  }, [])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.title = STRINGS[lang].title
+    document.querySelector('meta[name="description"]')?.setAttribute('content', STRINGS[lang].description)
+    engineRef.current?.setLang(lang)
+  }, [lang])
 
   const stepSpeed = useCallback(
     (dir: number) => {
@@ -152,7 +159,7 @@ export default function App() {
     [speed, changeSpeed],
   )
 
-  // Pausar si avanza; si está quieta (pausada o frenada con el mouse), reanudar ya.
+  // Pause if moving; if still (paused or held by the mouse), resume now.
   const toggleAuto = useCallback(() => {
     engineRef.current?.setAuto(!runningRef.current)
   }, [])
@@ -162,7 +169,7 @@ export default function App() {
     setJourney(null)
   }, [])
 
-  // Ir a otra decisión del recorrido (o a la misma de la otra vida).
+  // Go to another decision of the journey (or the same one of the other life).
   const goStep = useCallback((step: number, slot?: LifeSlot) => {
     const engine = engineRef.current
     if (!engine) return
@@ -172,11 +179,11 @@ export default function App() {
   }, [])
 
   /**
-   * Abre (o actualiza) la ficha con el resultado de marcar una vida. Si el
-   * presente estaba muy lejos, el motor no viajó: se vuelve con un fundido y
-   * se va al paso indicado.
+   * Opens (or updates) the card with the result of marking a life. If the
+   * present was too far away, the engine did not travel: it comes back with a
+   * fade and goes to the given step.
    */
-  const applyLife = useCallback((res: SearchResult, fresh: boolean): string | null => {
+  const applyLife = useCallback((res: SearchResult, fresh: boolean): LifeError | null => {
     if (!res.ok) return res.reason
     const { life, split, goTo } = res
     setJourney((j) => {
@@ -197,7 +204,7 @@ export default function App() {
     return null
   }, [])
 
-  // La ficha tapa la parte de abajo: el motor encuadra cada paso por encima.
+  // The card covers the bottom: the engine frames each step above it.
   const hasJourney = journey !== null
   useEffect(() => {
     const engine = engineRef.current
@@ -209,7 +216,7 @@ export default function App() {
     }
     const measure = () => engine.setOcclusion(window.innerHeight - card.getBoundingClientRect().top)
     measure()
-    // El primer viaje salió antes de que existiera la ficha: re-encuadrar.
+    // The first trip left before the card existed: frame again.
     const j = journeyRef.current
     if (j) void engine.trailGo(j.step, j.active)
     const ro = new ResizeObserver(measure)
@@ -248,8 +255,8 @@ export default function App() {
     setHint(false)
   }, [])
 
-  // Buscar tu sendero: la cámara va a la primera decisión del nombre y la ficha
-  // guía por las siguientes.
+  // Find your path: the camera goes to the name's first decision and the card
+  // guides through the next ones.
   const searchPath = useCallback(
     (text: string) => {
       const engine = engineRef.current
@@ -267,7 +274,7 @@ export default function App() {
       setSound(false)
       return
     }
-    // El motor de sonido se descarga recién la primera vez que se activa.
+    // The sound engine is downloaded only the first time it is switched on.
     void (async () => {
       const sound = (soundRef.current ??= new (await import('./engine/soundscape')).Soundscape())
       sound.setMoving(movingRef.current)
@@ -276,7 +283,7 @@ export default function App() {
     })()
   }, [])
 
-  // Volver al presente desandando el camino; si está muy lejos, con un fundido.
+  // Back to the present by retracing the way; if too far, with a fade.
   const backToPresent = useCallback(() => {
     const engine = engineRef.current
     if (!engine) return
@@ -293,7 +300,7 @@ export default function App() {
     })
   }, [])
 
-  // Atajos de teclado.
+  // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -301,7 +308,7 @@ export default function App() {
       if (el?.closest('.island') || ['BUTTON', 'INPUT', 'TEXTAREA'].includes(el?.tagName ?? '')) return
       const engine = engineRef.current
       if (!engine) return
-      // Con un recorrido abierto, las flechas laterales pasan de decisión.
+      // With a journey open, the side arrows change decision.
       const j = journeyRef.current
       if (j && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         const next = j.step + (e.key === 'ArrowRight' ? 1 : -1)
@@ -358,12 +365,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggleAuto, backToPresent, stepSpeed, goStep, clearTrail])
 
-  // Atardecer cíclico: el papel se entibia y vuelve a enfriarse cada ~14 órdenes
-  // de magnitud de zoom. Un ciclo, porque el viaje no termina nunca. Va en
-  // escalones porque cada cambio recompone el fondo aplanado.
+  // Cyclic dusk: the paper warms up and cools down again every ~14 orders of
+  // magnitude of zoom. A cycle, because the journey never ends. It moves in
+  // steps because each change recomposes the flattened backdrop.
   const duskStep = Math.round(((1 - Math.cos((status.magnitude * 2 * Math.PI) / 14)) / 2) * DUSK_STEPS)
 
-  // Fondo aplanado: se crea una vez y se recompone al cambiar el tamaño o el atardecer.
+  // Flattened backdrop: created once, recomposed when the size or the dusk changes.
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
@@ -384,32 +391,37 @@ export default function App() {
     if (el) backdropRef.current?.update(el.clientWidth, el.clientHeight, duskStep)
   }, [duskStep])
 
+  const active = journey ? journey.lives[journey.active] : null
   return (
+    <LangContext.Provider value={lang}>
     <div className="app">
       <div ref={stageRef} className={`stage${fading ? ' is-fading' : ''}`}>
         <GardenCanvas
+          lang={lang}
+          label={t.canvasLabel}
           onEvent={onEngineEvent}
           autoEnabled={!prefersReducedMotion}
           onReady={(e) => {
             engineRef.current = e
             const opt = SPEEDS.find((o) => o.id === speed)
             if (e && opt) e.setSpeed(opt.multiplier)
+            if (e) e.setLang(langRef.current)
           }}
         />
       </div>
 
       <aside className="margin margin-left" aria-hidden="true">
-        {journey && status.trail && !status.trail.dest
-          ? `Sendero de ${journey.lives[journey.active]!.name} · ${journey.lives[journey.active]!.journey[status.trail.step - 1].stageLabel}`
-          : marginLeft(status.level)}
+        {active && status.trail && !status.trail.dest
+          ? t.marginTrail(active.name, stepText(active.journey[status.trail.step - 1], lang).stageLabel)
+          : t.marginLevel(status.level, STAGE_LABEL[lang][stageOf(status.level)])}
       </aside>
       <aside className="margin margin-right" aria-hidden="true">
-        {folio(status.seed)}
+        {t.folio} {folio(status.seed)}
       </aside>
 
       {echo && (
         <p key={echo.key} className="echo" role="status">
-          {echo.text}
+          {ECHOES[lang][echo.index]}
         </p>
       )}
 
@@ -425,6 +437,7 @@ export default function App() {
         onPresent={backToPresent}
         onRandom={randomPath}
         onSearch={searchPath}
+        onLang={changeLang}
       />
 
       {journey && (
@@ -440,15 +453,16 @@ export default function App() {
 
       <footer className="readout">
         <span className="readout-level" aria-live="polite">
-          {levelText(status.level)}
+          {t.levelText(status.level)}
         </span>
         <span className={`hint${hint && !journey ? '' : ' is-hidden'}`}>
-          Rueda o pellizco para acercarse o alejarse · arrastrar para recorrer
+          {t.hint}
         </span>
-        <span className="readout-scale" title="Aumento respecto del presente">
+        <span className="readout-scale" title={t.scaleTitle}>
           × 10<sup>{magnitudeExponent(status.magnitude)}</sup>
         </span>
       </footer>
     </div>
+    </LangContext.Provider>
   )
 }
