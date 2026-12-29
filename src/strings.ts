@@ -99,7 +99,7 @@ export interface Strings {
 
 export const STRINGS: Record<Lang, Strings> = {
   es: {
-    title: 'El jardín de senderos que se bifurcan',
+    title: 'Jardín de senderos',
     description: 'Una representación fractal del tiempo que se bifurca, a partir del cuento de Jorge Luis Borges.',
     canvasLabel:
       'Fractal de decisiones: cada punto se abre en muchos senderos curvos y cada sendero vuelve a abrirse, sin principio ni final.',
@@ -218,7 +218,7 @@ export const STRINGS: Record<Lang, Strings> = {
     },
   },
   en: {
-    title: 'The Garden of Forking Paths',
+    title: 'Garden of Paths',
     description: 'A fractal portrait of forking time, after the short story by Jorge Luis Borges.',
     canvasLabel:
       'Fractal of decisions: each point opens into many curved paths and each path opens again, with no beginning and no end.',
