@@ -75,6 +75,8 @@ npm install
 npm run dev
 ```
 
+The published site is at https://neor1on.github.io/JSB/. See [[Architecture#Publishing]].
+
 With `?timer` in the URL (development only), the engine uses a timer instead of `requestAnimationFrame`: useful for testing with the tab hidden.
 
 In the browser console, `await __garden.debug()` shows the quality level, the milliseconds per frame and how many fans and stamps were drawn. See [[Performance#How to measure]].

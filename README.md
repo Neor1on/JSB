@@ -10,6 +10,8 @@ Every decision opens into a fan of paths, and every path opens again, inwards an
 
 ![The garden: a decision opening into many curved paths, each ending in a smaller decision](docs/images/garden.jpg)
 
+**[Visit the garden →](https://neor1on.github.io/JSB/)**
+
 English · Español &nbsp;|&nbsp; React · TypeScript · WebGL2 · Web Worker
 
 </div>
@@ -139,6 +141,10 @@ npm run build    # production build in dist/
 ```
 
 Requires Node.js 20 or later. In the browser console, `await __garden.debug()` (development only) shows frame timings and drawing statistics.
+
+### Publishing it
+
+Every push to `main` builds the site and publishes it on GitHub Pages, through [`.github/workflows/pages.yml`](.github/workflows/pages.yml). To do the same in a fork, set **Settings → Pages → Source** to **GitHub Actions** once, before pushing. The build uses relative addresses, so it works under any repository name or on a domain of your own.
 
 ## Project layout
 

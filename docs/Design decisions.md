@@ -144,6 +144,13 @@ Each decision records **the options considered**, **which one was chosen** and *
 - **Why**: the author asked for it; it hides the slow first compositions and tells the idea of the page (endless time becoming the first line of time) instead of showing a spinner.
 - **How**: inline in `index.html`, lights moved by the GPU, real progress as ink on the line. See [[Interface#The opening]].
 
+## D-25 Published on GitHub Pages
+
+- **Decision**: a GitHub Actions workflow builds the site and publishes it on every push to `main`, with relative addresses (`base: './'`).
+- **Why**: the site is entirely static, so it needs no server, and Pages is free for a public repository.
+- **Discarded**: a fixed base (`/JSB/`), which would break if the repository were renamed or given its own domain; and a `gh-pages` branch, which would keep build output in the history.
+- **How**: see [[Architecture#Publishing]].
+
 ## Open options for future improvements
 
 > [!question] To decide
@@ -158,4 +165,3 @@ Each decision records **the options considered**, **which one was chosen** and *
 | **Summary at the end** | The whole life in six sentences on reaching old age | None: text only |
 | **Share link** | The name and the step in the page address | It must be read on load |
 | **More dilemmas per stage** | From 4 to 8 questions: more different lives | Text only (in both languages) |
-| **Publish on GitHub Pages** | The site online, updated on every push | Adjust Vite's base path |
