@@ -1,5 +1,6 @@
 import labyrinthSvg from './assets/labyrinth.svg?raw'
 import { makeFoxingCanvas } from './paper'
+import type { Theme } from './engine/palette'
 
 /**
  * Flattened backdrop. The paper, its washes, the dusk tint, the labyrinth
@@ -13,36 +14,159 @@ import { makeFoxingCanvas } from './paper'
  *  - the BASE (paper, watermark, rust, vignette and marks) is drawn once per
  *    window size: rasterising the huge labyrinth SVG is the expensive part;
  *  - each dusk step only copies the base and adds two gradients.
+ *
+ * There are two papers. By day, aged paper whose dusk warms it up; by night,
+ * the same page by candlelight, dark chestnut with the watermark in old gold,
+ * and the cycle becomes moonlight: a cold glow that grows and fades with the zoom.
  */
+
+/** What changes between day and night paper. */
+interface Paper {
+  base: string
+  /** Two washes: the lit area and the shaded corner. */
+  light: string
+  shade: string
+  watermark: string
+  watermarkAlpha: number
+  foxingAlpha: number
+  vignette: string
+  marks: string
+  /** The cyclic light: warm dusk by day, moonlight by night. */
+  glowA: [string, string]
+  glowB: [string, string]
+}
+
+const PAPERS: Record<Theme, Paper> = {
+  day: {
+    base: '#f2ece0',
+    light: 'rgba(248, 244, 234, 1)',
+    shade: 'rgba(232, 220, 198, 1)',
+    watermark: '#5a4127',
+    watermarkAlpha: 0.09,
+    foxingAlpha: 1,
+    vignette: 'rgba(110, 82, 48, 0.16)',
+    marks: 'rgba(30, 26, 22, 0.32)',
+    glowA: ['rgba(236, 170, 92, 0.32)', 'rgba(236, 170, 92, 0)'],
+    glowB: ['rgba(196, 120, 96, 0.18)', 'rgba(196, 120, 96, 0)'],
+  },
+  night: {
+    base: '#15120e',
+    light: 'rgba(42, 34, 26, 1)',
+    shade: 'rgba(9, 7, 5, 1)',
+    watermark: '#c9a46a',
+    watermarkAlpha: 0.065,
+    foxingAlpha: 0.45,
+    vignette: 'rgba(0, 0, 0, 0.5)',
+    marks: 'rgba(239, 228, 207, 0.24)',
+    glowA: ['rgba(150, 172, 214, 0.2)', 'rgba(150, 172, 214, 0)'],
+    glowB: ['rgba(96, 110, 156, 0.13)', 'rgba(96, 110, 156, 0)'],
+  },
+}
 
 /** Dusk moves in steps: each step means recomposing the backdrop. */
 export const DUSK_STEPS = 8
 const DEBOUNCE_MS = 160
+/** Quiet time before the other theme's paper is composed in advance. */
+const SPARE_DELAY_MS = 1200
+
+/** A base (paper, watermark, rust, vignette, marks) cached per theme and size. */
+interface Base {
+  canvas: HTMLCanvasElement
+  W: number
+  H: number
+  r: number
+}
+
+/** The other theme's backdrop, composed in advance so switching is instant. */
+interface Spare {
+  theme: Theme
+  W: number
+  H: number
+  url: string
+}
 
 export class Backdrop {
   private url: string | null = null
-  private base: HTMLCanvasElement | null = null
-  private baseSize = { W: 0, H: 0, r: 0 }
+  private bases: Partial<Record<Theme, Base>> = {}
+  private spare: Spare | null = null
+  private spareTimer = 0
   private foxing: HTMLCanvasElement | null = null
-  private watermark: HTMLImageElement | null = null
+  private watermarks: Partial<Record<Theme, HTMLImageElement>> = {}
+  private theme: Theme
   private size = { W: 0, H: 0 }
   private duskStep = -1
   private timer = 0
   private disposed = false
+  /** Resolved when both watermarks are loaded, and when a finished paper is on screen. */
+  private loaded: Promise<unknown>
+  private shown: Promise<void>
+  private onShown: () => void = () => undefined
 
-  constructor(private el: HTMLElement) {
+  constructor(
+    private el: HTMLElement,
+    theme: Theme = 'day',
+  ) {
+    this.theme = theme
     this.foxing = makeFoxingCanvas()
-    // The watermark: the 1709 labyrinth as an image, in sepia ink.
-    const svg = labyrinthSvg
-      .replace('stroke="currentColor"', 'stroke="#5a4127"')
-      .replace('stroke-width="0.85"', 'stroke-width="1.1"')
-    const img = new Image()
-    img.onload = () => {
-      this.watermark = img
-      this.base = null // rebuild the base with the watermark
+    this.shown = new Promise((r) => (this.onShown = r))
+    const loads: Promise<void>[] = []
+    // The watermark: the 1709 labyrinth as an image, in sepia ink by day and
+    // old gold by night.
+    for (const t of ['day', 'night'] as const) {
+      const svg = labyrinthSvg
+        .replace('stroke="currentColor"', `stroke="${PAPERS[t].watermark}"`)
+        .replace('stroke-width="0.85"', 'stroke-width="1.1"')
+      const img = new Image()
+      loads.push(
+        new Promise((resolve) => {
+          img.onload = () => {
+            this.watermarks[t] = img
+            delete this.bases[t] // rebuild the base with the watermark
+            if (t === this.theme) this.schedule(0)
+            resolve()
+          }
+          img.onerror = () => resolve() // the paper does without it
+        }),
+      )
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+    }
+    this.loaded = Promise.all(loads)
+  }
+
+  /**
+   * Resolves once the finished paper is on screen and the other theme's is
+   * ready too, so not even the first switch has to wait (the loading screen
+   * covers this work).
+   */
+  async ready(): Promise<void> {
+    await this.loaded
+    await this.shown
+    window.clearTimeout(this.spareTimer)
+    if (!this.hasSpare()) await this.composeSpare()
+  }
+
+  /**
+   * Prepares the other paper without showing it: composes and decodes it, then
+   * resolves with a function that puts it on screen at once. So the interface
+   * can switch everything (paper, inks, CSS) in the same instant.
+   */
+  async prepare(theme: Theme): Promise<() => void> {
+    window.clearTimeout(this.spareTimer)
+    const spare = this.spare
+    let url: string | null
+    if (spare && spare.theme === theme && spare.W === this.size.W && spare.H === this.size.H) {
+      // Ready in advance (perhaps one dusk step behind: the next update fixes it).
+      url = spare.url
+      this.spare = null
+    } else {
+      url = await this.render(theme)
+    }
+    return () => {
+      this.theme = theme
+      if (url) this.show(url)
+      // Bring it to the current dusk step if the spare was older.
       this.schedule(0)
     }
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   }
 
   /** Requests a backdrop for this size and dusk step (0…DUSK_STEPS). */
@@ -57,7 +181,46 @@ export class Backdrop {
   dispose() {
     this.disposed = true
     window.clearTimeout(this.timer)
+    window.clearTimeout(this.spareTimer)
     if (this.url) URL.revokeObjectURL(this.url)
+    if (this.spare) URL.revokeObjectURL(this.spare.url)
+  }
+
+  /**
+   * Composes the other theme's backdrop in advance, once things are quiet, so
+   * the day / night switch can show it at once. Skipped if it is already ready
+   * for this size: one dusk step behind is not noticeable.
+   */
+  private scheduleSpare() {
+    window.clearTimeout(this.spareTimer)
+    if (this.hasSpare()) return
+    this.spareTimer = window.setTimeout(() => {
+      const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+        .requestIdleCallback
+      const run = () => void this.composeSpare()
+      if (idle) idle(run, { timeout: 2000 })
+      else run()
+    }, SPARE_DELAY_MS)
+  }
+
+  private get other(): Theme {
+    return this.theme === 'night' ? 'day' : 'night'
+  }
+
+  /** Whether the other theme's backdrop is ready for this size. */
+  private hasSpare(): boolean {
+    const s = this.spare
+    return !!s && s.theme === this.other && s.W === this.size.W && s.H === this.size.H
+  }
+
+  private async composeSpare(): Promise<void> {
+    const theme = this.other
+    const { W, H } = this.size
+    const url = await this.render(theme)
+    if (!url) return
+    if (this.disposed || this.theme === theme) return URL.revokeObjectURL(url)
+    if (this.spare) URL.revokeObjectURL(this.spare.url)
+    this.spare = { theme, W, H, url }
   }
 
   private schedule(delay: number) {
@@ -66,56 +229,85 @@ export class Backdrop {
   }
 
   private compose() {
+    const theme = this.theme
+    void this.render(theme).then((url) => {
+      if (!url) return
+      // A later request (another theme) already replaced this one.
+      if (theme !== this.theme || this.disposed) return URL.revokeObjectURL(url)
+      this.show(url)
+    })
+  }
+
+  /** Puts a composed backdrop on screen and releases the previous one. */
+  private show(url: string) {
+    if (this.disposed) return URL.revokeObjectURL(url)
+    const old = this.url
+    this.url = url
+    this.el.style.backgroundImage = `url("${url}")`
+    // Release the previous image once the new one is in place.
+    // (2 s: the day / night change still shows the old paper meanwhile.)
+    if (old && old !== url) window.setTimeout(() => URL.revokeObjectURL(old), 2000)
+    if (this.watermarks[this.theme]) this.onShown()
+    this.scheduleSpare()
+  }
+
+  /** Composes the backdrop of a theme at the current size and dusk step; resolves with a decoded image URL. */
+  private render(theme: Theme): Promise<string | null> {
     const { W, H } = this.size
-    if (this.disposed || W < 2 || H < 2) return
+    if (this.disposed || W < 2 || H < 2) return Promise.resolve(null)
     // The backdrop is soft: the screen's resolution (max. 1.5×) is enough.
     const r = Math.min(1.5, window.devicePixelRatio || 1)
-    if (!this.base || this.baseSize.W !== W || this.baseSize.H !== H || this.baseSize.r !== r) {
-      this.base = this.buildBase(W, H, r)
-      this.baseSize = { W, H, r }
+    let base = this.bases[theme]
+    if (!base || base.W !== W || base.H !== H || base.r !== r) {
+      const canvas = this.buildBase(W, H, r, PAPERS[theme], this.watermarks[theme] ?? null)
+      if (!canvas) return Promise.resolve(null)
+      base = { canvas, W, H, r }
+      this.bases[theme] = base
     }
-    if (!this.base) return
+    const paper = PAPERS[theme]
 
     const c = document.createElement('canvas')
-    c.width = this.base.width
-    c.height = this.base.height
+    c.width = base.canvas.width
+    c.height = base.canvas.height
     const g = c.getContext('2d')
-    if (!g) return
-    g.drawImage(this.base, 0, 0)
+    if (!g) return Promise.resolve(null)
+    g.drawImage(base.canvas, 0, 0)
 
-    // Dusk: a warm tint whose strength depends on the step.
+    // Dusk (or moonlight): a tint whose strength depends on the step.
     const dusk = (this.duskStep / DUSK_STEPS) * 0.6
     if (dusk > 0.01) {
       g.scale(r, r)
       g.globalAlpha = dusk
-      radial(g, W * 0.7, H * 0.15, Math.max(W, H) * 0.7, 'rgba(236, 170, 92, 0.32)', 'rgba(236, 170, 92, 0)')
-      radial(g, W * 0.2, H * 1.0, Math.max(W, H) * 0.9, 'rgba(196, 120, 96, 0.18)', 'rgba(196, 120, 96, 0)')
+      radial(g, W * 0.7, H * 0.15, Math.max(W, H) * 0.7, ...paper.glowA)
+      radial(g, W * 0.2, H * 1.0, Math.max(W, H) * 0.9, ...paper.glowB)
       g.globalAlpha = 1
     }
 
-    c.toBlob((blob) => {
-      if (!blob || this.disposed) return
-      const url = URL.createObjectURL(blob)
-      // Decode before swapping: if an undecoded image is set, the browser
-      // shows the plain background for an instant (a flash).
-      const img = new Image()
-      img.src = url
-      img
-        .decode()
-        .catch(() => undefined)
-        .then(() => {
-          if (this.disposed) return URL.revokeObjectURL(url)
-          const old = this.url
-          this.url = url
-          this.el.style.backgroundImage = `url("${url}")`
-          // Release the previous image once the new one is in place.
-          if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000)
-        })
-    }, 'image/png')
+    return new Promise((resolve) => {
+      // JPEG: the backdrop is soft and opaque, and it encodes several times faster than PNG.
+      c.toBlob((blob) => {
+        if (!blob || this.disposed) return resolve(null)
+        const url = URL.createObjectURL(blob)
+        // Decode before showing: if an undecoded image is set, the browser
+        // shows the plain background for an instant (a flash).
+        const img = new Image()
+        img.src = url
+        img
+          .decode()
+          .catch(() => undefined)
+          .then(() => resolve(url))
+      }, 'image/jpeg', 0.92)
+    })
   }
 
   /** The fixed part of the backdrop: it only changes with the window size. */
-  private buildBase(W: number, H: number, r: number): HTMLCanvasElement | null {
+  private buildBase(
+    W: number,
+    H: number,
+    r: number,
+    paper: Paper,
+    watermark: HTMLImageElement | null,
+  ): HTMLCanvasElement | null {
     const c = document.createElement('canvas')
     c.width = Math.round(W * r)
     c.height = Math.round(H * r)
@@ -123,37 +315,41 @@ export class Backdrop {
     if (!g) return null
     g.scale(r, r)
 
-    // Paper: base and two warm washes.
-    g.fillStyle = '#f2ece0'
+    // Paper: base and two washes (by night, the candle's pool of light).
+    g.fillStyle = paper.base
     g.fillRect(0, 0, W, H)
-    radial(g, W * 0.3, H * 0.25, Math.max(W, H) * 0.75, 'rgba(248, 244, 234, 1)', 'rgba(248, 244, 234, 0)')
-    radial(g, W * 0.85, H * 0.9, Math.max(W, H) * 0.65, 'rgba(232, 220, 198, 1)', 'rgba(232, 220, 198, 0)')
+    radial(g, W * 0.3, H * 0.25, Math.max(W, H) * 0.75, paper.light, transparent(paper.light))
+    radial(g, W * 0.85, H * 0.9, Math.max(W, H) * 0.65, paper.shade, transparent(paper.shade))
 
     // Watermark: huge, barely rotated and almost invisible, like a filigree.
-    if (this.watermark) {
+    if (watermark) {
       const ww = Math.max(W * 1.3, H * 2)
-      const wh = ww * (this.watermark.naturalHeight / this.watermark.naturalWidth || 0.576)
+      const wh = ww * (watermark.naturalHeight / watermark.naturalWidth || 0.576)
       g.save()
-      g.globalAlpha = 0.09
+      g.globalAlpha = paper.watermarkAlpha
       g.translate(W / 2, H / 2)
       g.rotate((-4 * Math.PI) / 180)
-      g.drawImage(this.watermark, -ww / 2, -wh / 2, ww, wh)
+      g.drawImage(watermark, -ww / 2, -wh / 2, ww, wh)
       g.restore()
     }
 
     // Rust at the edges.
-    if (this.foxing) g.drawImage(this.foxing, 0, 0, W, H)
+    if (this.foxing) {
+      g.globalAlpha = paper.foxingAlpha
+      g.drawImage(this.foxing, 0, 0, W, H)
+      g.globalAlpha = 1
+    }
 
     // Vignette: the paper edges, more toasted.
     const vr = Math.hypot(W, H) / 2
     const vg = g.createRadialGradient(W / 2, H * 0.48, vr * 0.52, W / 2, H * 0.48, vr)
-    vg.addColorStop(0, 'rgba(110, 82, 48, 0)')
-    vg.addColorStop(1, 'rgba(110, 82, 48, 0.16)')
+    vg.addColorStop(0, transparent(paper.vignette))
+    vg.addColorStop(1, paper.vignette)
     g.fillStyle = vg
     g.fillRect(0, 0, W, H)
 
     // Crop marks in the corners, as on a printed plate.
-    g.strokeStyle = 'rgba(30, 26, 22, 0.32)'
+    g.strokeStyle = paper.marks
     g.lineWidth = 1
     const m = 14.5
     const L = 18
@@ -180,4 +376,9 @@ function radial(g: CanvasRenderingContext2D, x: number, y: number, r: number, fr
   grad.addColorStop(1, to)
   g.fillStyle = grad
   g.fillRect(0, 0, g.canvas.width, g.canvas.height)
+}
+
+/** The same colour with zero opacity (gradients fade to it, not to black). */
+function transparent(rgba: string): string {
+  return rgba.replace(/,\s*[\d.]+\)$/, ', 0)')
 }

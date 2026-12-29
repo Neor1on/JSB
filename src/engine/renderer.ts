@@ -1,5 +1,8 @@
 import { FAN_BOUNDS, beginFrame, childSeedOf, tryGetFan, type Fan, type FanPath } from './fan'
 import { smoothstep } from './random'
+import { PALETTES, type InkStyle } from './palette'
+
+export type { InkStyle }
 
 /** 2D context of an ordinary canvas or an OffscreenCanvas (inside a Worker). */
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -43,16 +46,6 @@ export interface DetailBudget {
   newFans: number
 }
 
-/** Look of a garden: the main one or the background ghost. */
-export interface InkStyle {
-  far: [number, number, number]
-  near: [number, number, number]
-  /** Stroke width multiplier. */
-  width: number
-  labels: boolean
-}
-
-export const MAIN_INK: InkStyle = { far: [132, 110, 84], near: [30, 26, 22], width: 1, labels: true }
 
 /**
  * The path of a life: one decision per stage. The first is drawn in red ink,
@@ -73,10 +66,6 @@ export interface Trail {
 /** Options of a decision of the marked paths: each one on its branch. */
 export type TrailOptions = Map<number, { index: number; text: string }[]>
 
-/** Rubrication red for the first path. */
-export const RUBRIC = 'rgb(168, 58, 34)'
-/** Iron-gall blue for the second. */
-export const IRON_GALL = 'rgb(46, 74, 112)'
 const TRAIL_FONT = 'italic 13.5px "EB Garamond", Georgia, serif'
 const TRAIL_WIDTH = 1.7
 
@@ -161,7 +150,7 @@ export class GardenRenderer {
   private labels: Label[] = []
   private alphas = new Float32Array(48)
   private queue: QueueItem[] = []
-  private tones: string[]
+  private tones: string[] = []
   private vp: Viewport = { W: 0, H: 0, dpr: 1 }
   private chain: NonNullable<DrawBase['chain']> = []
   private trails: Trail[] = []
@@ -189,14 +178,22 @@ export class GardenRenderer {
 
   constructor(
     private ctx: Ctx2D,
-    private style: InkStyle = MAIN_INK,
+    private style: InkStyle = PALETTES.day.main,
   ) {
-    // Ink lightens with distance: a precomputed palette from far to near.
+    this.setStyle(style)
+  }
+
+  /** Changes the ink (day or night). Stamps carry the old ink, so they are dropped. */
+  setStyle(style: InkStyle) {
+    this.style = style
+    // Ink fades with distance: a precomputed palette from far to near.
     this.tones = Array.from({ length: TONES }, (_, i) => {
       const t = i / (TONES - 1)
       const c = style.far.map((f, j) => Math.round(f + (style.near[j] - f) * t))
       return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
     })
+    for (const sp of this.sprites.values()) this.spritePool.push(sp.canvas)
+    this.sprites.clear()
   }
 
   setTrails(trails: Trail[], options: TrailOptions) {
@@ -702,12 +699,12 @@ export class GardenRenderer {
       ctx.font = TRAIL_FONT
       ctx.lineJoin = 'round'
       ctx.lineWidth = 5
-      ctx.strokeStyle = 'rgb(244, 238, 226)'
+      ctx.strokeStyle = this.style.halo
       for (const l of this.trailLabels.slice(0, 12)) {
         ctx.textAlign = l.align ?? 'center'
         ctx.globalAlpha = l.a * 0.9
         ctx.strokeText(l.text, l.x, l.y)
-        ctx.fillStyle = l.color ?? RUBRIC
+        ctx.fillStyle = l.color ?? this.tones[TONES - 1]
         ctx.globalAlpha = l.a
         ctx.fillText(l.text, l.x, l.y)
       }

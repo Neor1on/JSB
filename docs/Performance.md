@@ -37,6 +37,8 @@ flowchart LR
 | 5 | Periodic flashes | Undecoded backdrop; quality cleared the canvas at the end of the frame and oscillated | Decode first; quality at the start of the frame; hysteresis |
 | 5 | Heavy on modest machines | Canvas 2D rasterises every curve on the CPU | **WebGL** (instanced capsules) and 16–24 paths |
 | 6 | Request to use "much, much less" | Geometry rebuilt every frame; 460 KB of JavaScript; Google Fonts | **Geometry reused** 2 frames out of 3 ([[WebGL drawing#Reusing geometry between frames]]); island without `motion` (331 KB); local fonts; sound on demand |
+| 9 | The day / night circle stuttered | A full-screen `backdrop-filter` re-coloured every frame | Only the old paper lingers, clipped by the circle; no filters |
+| 8 | The night switch took almost 2 s to start | The first PNG encode of the new paper rasterised the watermark (~0.8 s) | The other theme's paper composed in advance at idle; a base per theme; JPEG instead of PNG |
 | 7 | Request to stay as efficient as possible | The CPU still split every curve into segments | **Curves evaluated on the GPU** ([[WebGL drawing#Curves on the GPU]]) |
 
 ## How to measure

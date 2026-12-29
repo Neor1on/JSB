@@ -17,6 +17,7 @@ File: `src/engine/GardenCore.ts`. It is the heart of the system and **does not t
 - Up to two **marked lives** (red and blue) and the guided tour. See [[Journey of a name]].
 - The [[Adaptive quality|quality]] control.
 - The **language** of the drawn texts (`setLang`), which only swaps the sentence function and the path labels.
+- The **palette** (`setTheme`): day or night inks. See [[#Day and night]].
 
 ## The camera
 
@@ -69,6 +70,18 @@ Each frame (`tick`):
 | `interact` | Any manual interaction | Hide the hint |
 | `layers` | Quality switches the ghost or the fireflies on or off | Hide empty canvases |
 
+## Day and night
+
+Every colour the engine paints comes from `src/engine/palette.ts`: a `Palette` per theme with the main and ghost inks (`InkStyle`: far and near colours, width, label halo), the ghost's opacity on the GPU, the two lives' inks (`rubric`, `ironGall`) and the fireflies' brightness (`glow`).
+
+`setTheme(theme)`:
+1. gives each [[Renderer]] its new `InkStyle` (`setStyle` recomputes the 32 tones and drops the Canvas 2D stamps, which carry the old ink);
+2. sets the fireflies' `glow`;
+3. drops the [[Ghost garden]] snapshot so it is redrawn in the new ink;
+4. recomputes the marked lives with the new colours (`refreshTrails`) and marks the frame dirty.
+
+It costs one rebuild; nothing changes per frame. The theme also arrives at start-up (`opts.theme`), so the first frame is already drawn in the right ink.
+
 ## Drift speed
 
 `LOG_SPEED = 0.3` log-zoom units per second, multiplied by the chosen speed (1.5 / 1.75 / 2.0 / 3.5 for Very slow / Slow / Medium / Fast). One decision is about 3.7 units (the zoom factor between a fan and its child is around 40). At "Medium" that gives about 6 seconds per decision.
@@ -76,3 +89,9 @@ Each frame (`tick`):
 ## Related
 - [[Navigation features]]
 - [[Adaptive quality]]
+
+`setTheme` returns a promise that resolves once a frame in the new ink is on the canvas: it registers a waiter in `frameWaiters`, counted down at the start of each frame (a frame that starts means the previous one has been committed).
+
+## The page's opening
+
+The engine starts on `hold`: it draws the present but does not drift. `settled()` resolves once every fan on screen is generated and drawn; `openingLine()` returns the path that leads to the present, sampled in screen px from the parent fan's curve; `begin()` lets the drift start. See [[Interface#The opening]].

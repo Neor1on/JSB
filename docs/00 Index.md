@@ -55,7 +55,7 @@ flowchart LR
 - [[Ghost garden]]
 
 **Interface** (`src/`, `src/components/`)
-- [[Interface]]: `App`, state, languages and communication with the engine
+- [[Interface]]: `App`, state, languages, day and night, and communication with the engine
 - [[Dynamic island]]
 - [[Flattened backdrop]]
 - [[Soundscape]]

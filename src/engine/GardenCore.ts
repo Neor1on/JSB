@@ -1,15 +1,13 @@
+import type { OpeningLine } from '../loader'
 import { cacheSize, getFan } from './fan'
 import { Garden, copyFrame, type FanRef, type Frame, type ViewInfo } from './Garden'
 import { Motes } from './motes'
+import { PALETTES, type Palette, type Theme } from './palette'
 import {
   GardenRenderer,
-  MAIN_INK,
   makeCanvas,
   type Ctx2D,
   type DetailBudget,
-  type InkStyle,
-  IRON_GALL,
-  RUBRIC,
   type Trail,
   type TrailOptions,
 } from './renderer'
@@ -113,7 +111,6 @@ const GHOST_PARALLAX = 0.5
 const GHOST_DPR = 0.5
 /** The background snapshot covers the screen plus this margin per side (fraction). */
 const GHOST_MARGIN = 0.25
-const GHOST_INK: InkStyle = { far: [200, 184, 158], near: [128, 112, 92], width: 2.2, labels: false }
 const GHOST_BUDGET: DetailBudget = { paths: 380, minFan: 4, newFans: 12 }
 /** Base drift speed, in log-zoom units per second (~12 s per decision). */
 const LOG_SPEED = 0.3
@@ -124,6 +121,8 @@ const LOG_SPEED = 0.3
 const ZOOM_STEER = 0.32
 const IDLE_RESUME_MS = 3500
 const START_DELAY_MS = 2400
+/** Rest between the page's opening and the first drift. */
+const BEGIN_DELAY_MS = 900
 /** Beyond this distance, returning to the present is a fade and not a trip. */
 const MAX_TRAVEL_LEVELS = 14
 /** After arriving at a chosen path (random or searched), the drift waits a little. */
@@ -216,6 +215,8 @@ export class GardenCore {
   private lives: [Life | null, Life | null] = [null, null]
   /** Language of the texts drawn in the garden. */
   private lang: Lang
+  /** Day or night: the inks of both gardens, the lives and the fireflies. */
+  private palette: Palette
   private lifePaths: [number[] | null, number[] | null] = [null, null]
   /** The life the card follows (and the `trail` status). */
   private activeLife: LifeSlot = 0
@@ -276,6 +277,8 @@ export class GardenCore {
   /** Time (ms) of the last quality drop: prevents climbing back right away. */
   private lastDowngrade = -Infinity
   private lastWorkMs = 4
+  /** Promises waiting for frames to be drawn (counted at the start of each frame). */
+  private frameWaiters: { frames: number; settled?: boolean; resolve: () => void }[] = []
 
   private manualUntil = 0
   private startAt = 0
@@ -293,8 +296,18 @@ export class GardenCore {
     private canvases: CoreCanvases,
     lang: Lang,
     private emit: (e: CoreEvent) => void,
-    opts: { autoEnabled?: boolean; cores?: number; W: number; H: number; dpr: number; forceTimer?: boolean },
+    opts: {
+      autoEnabled?: boolean
+      cores?: number
+      W: number
+      H: number
+      dpr: number
+      forceTimer?: boolean
+      theme?: Theme
+      hold?: boolean
+    },
   ) {
+    this.palette = PALETTES[opts.theme ?? 'day']
     // Testing only: with the page hidden, requestAnimationFrame does not run in the Worker.
     if (opts.forceTimer) {
       this.schedule = (cb) => setTimeout(() => cb(performance.now()), 16) as unknown as number
@@ -318,19 +331,20 @@ export class GardenCore {
       this.gl = { stage, main: mainInk, ghost: ghostInk }
       this.ctx = { ghost: null, main: null, motes: ctx2d(canvases.motes) }
       // The renderer talks to the batch as to an ordinary 2D context.
-      this.renderer = new GardenRenderer(mainInk as unknown as Ctx2D, MAIN_INK)
-      this.ghostRenderer = new GardenRenderer(ghostInk as unknown as Ctx2D, GHOST_INK)
+      this.renderer = new GardenRenderer(mainInk as unknown as Ctx2D, this.palette.main)
+      this.ghostRenderer = new GardenRenderer(ghostInk as unknown as Ctx2D, this.palette.ghost)
       this.renderer.useSprites = false
       this.ghostRenderer.useSprites = false
     } else {
       this.ctx = { ghost: ctx2d(canvases.ghost), main: ctx2d(canvases.main), motes: ctx2d(canvases.motes) }
-      this.renderer = new GardenRenderer(this.ctx.main!, MAIN_INK)
-      this.ghostRenderer = new GardenRenderer(ctx2d(this.ghostSnap), GHOST_INK)
+      this.renderer = new GardenRenderer(this.ctx.main!, this.palette.main)
+      this.ghostRenderer = new GardenRenderer(ctx2d(this.ghostSnap), this.palette.ghost)
     }
     // Decision sentences come from the life-text bank, by stage, in the current language.
     this.lang = lang
     this.applyLang()
     this.motes = new Motes(this.ctx.motes)
+    this.motes.glow = this.palette.glow
     this.main = new Garden(MAIN_SEED, this.view)
     this.ghost = new Garden(GHOST_SEED, this.view)
     this.autoEnabled = opts.autoEnabled ?? true
@@ -342,6 +356,7 @@ export class GardenCore {
 
     this.resize(opts.W, opts.H, opts.dpr)
     this.reset()
+    if (opts.hold) this.startAt = Infinity // until `begin`
     this.lastTime = performance.now()
     this.raf = this.schedule(this.tick)
   }
@@ -446,6 +461,73 @@ export class GardenCore {
     this.refreshTrails()
   }
 
+  /** Resolves once the garden is on the canvas with every fan generated. */
+  settled(): Promise<void> {
+    return new Promise((resolve) => this.frameWaiters.push({ frames: 2, settled: true, resolve }))
+  }
+
+  /**
+   * The path that leads to the present, from the left edge of the screen to
+   * its decision, as it is drawn (screen px). The page's opening lays the
+   * infinity's line exactly on it.
+   */
+  openingLine(): OpeningLine {
+    const { W, H } = this.view
+    const cam = this.main.cam
+    const anc = this.main.ancestors[this.main.ancestors.length - 1]
+    const p = getFan(anc.seed).paths[anc.index]
+    const S = cam.s / p.childScale
+    const ox = W / 2 - cam.cx * cam.s - p.x1 * S
+    const oy = H / 2 - cam.cy * cam.s - p.y1 * S
+    const g = p.seg
+    const points: [number, number][] = [[ox + p.x1 * S, oy + p.y1 * S]]
+    // Backwards from the decision, along its last segments, until off screen.
+    for (let s = 3; s > 0 && points[0][0] > -20; s--) {
+      const i = s * 6
+      const STEPS = 600
+      for (let k = STEPS - 1; k >= 0 && points[0][0] > -20; k--) {
+        const t = k / STEPS
+        const u = 1 - t
+        const at = (d: number) =>
+          u * u * u * g[i - 2 + d] + 3 * u * u * t * g[i + d] + 3 * u * t * t * g[i + 2 + d] + t * t * t * g[i + 4 + d]
+        points.unshift([ox + at(0) * S, oy + at(1) * S])
+      }
+    }
+    return { points, width: 0.8, opacity: 0.95 }
+  }
+
+  /** The page's opening is over: the drift starts shortly. */
+  begin() {
+    if (this.startAt === Infinity && !this.guided) this.startAt = performance.now() + BEGIN_DELAY_MS
+  }
+
+  /**
+   * Day or night. Only palettes change: the garden is redrawn once, nothing
+   * more per frame.
+   *
+   * Switches the inks. Resolves once a frame in the new ink is on the canvas,
+   * so the interface can start the day / night circle exactly then (on a slow
+   * machine the first frame in a new ink, which redraws the ghost and the
+   * labels, can take a while).
+   */
+  setTheme(theme: Theme): Promise<void> {
+    const drawn = new Promise<void>((resolve) => this.frameWaiters.push({ frames: 2, resolve }))
+    const p = PALETTES[theme]
+    if (!p || p === this.palette) return drawn
+    this.palette = p
+    this.renderer.setStyle(p.main)
+    this.ghostRenderer.setStyle(p.ghost)
+    this.motes.glow = p.glow
+    // The ghost's snapshot carries the old ink: take a new one.
+    this.ghostSnapCam = null
+    this.ghostReady = false
+    this.refreshTrails()
+    this.dirty = true
+    this.glDirty = true
+    this.overlayDirty = true
+    return drawn
+  }
+
   private applyLang() {
     const lang = this.lang
     this.renderer.fragmentFor = (seed, level) => lifeFragment(seed, level, lang)
@@ -541,7 +623,7 @@ export class GardenCore {
       this.lifePaths[slot] = w.path
       trails.push({
         label: quoted(life.overrides.size > 0 ? `${life.name}, ${OTHER_LIFE[this.lang]}` : life.name, this.lang),
-        color: slot === 0 ? RUBRIC : IRON_GALL,
+        color: slot === 0 ? this.palette.rubric : this.palette.ironGall,
         steps: w.steps,
         dest: w.dest,
         total: w.journey.length,
@@ -811,6 +893,10 @@ export class GardenCore {
   private tick = (now: number) => {
     if (this.disposed) return
     this.raf = this.schedule(this.tick)
+    // A frame that starts means the previous one is on the canvas.
+    if (this.frameWaiters.length) {
+      this.frameWaiters = this.frameWaiters.filter((w) => --w.frames > 0 || (w.settled && this.pendingFans) || (w.resolve(), false))
+    }
     const realMs = now - this.lastTime
     const dt = Math.min(0.05, Math.max(0, realMs / 1000))
     this.lastTime = now
@@ -948,7 +1034,7 @@ export class GardenCore {
     const { W, H } = this.view
     if (this.glDirty) {
       gl.stage.clear(this.canvases.main.width, this.canvases.main.height)
-      if (q.ghostInterval > 0 && this.ghostReady) gl.stage.draw('ghost', W, H, this.ghostXform, 1.8, 0.42)
+      if (q.ghostInterval > 0 && this.ghostReady) gl.stage.draw('ghost', W, H, this.ghostXform, 1.8, this.palette.ghostAlpha)
       gl.stage.draw('main', W, H, this.mainXform, 1 / this.dpr, 1)
       this.glDirty = false
     }

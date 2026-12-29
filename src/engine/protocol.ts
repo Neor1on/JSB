@@ -1,5 +1,6 @@
 import type { Lang } from '../i18n'
 import type { CoreEvent } from './GardenCore'
+import type { Theme } from './palette'
 
 /**
  * Messages between the interface (main thread) and the engine (Web Worker).
@@ -20,6 +21,10 @@ export const CORE_METHODS = [
   'clearSecond',
   'setOcclusion',
   'setLang',
+  'setTheme',
+  'settled',
+  'openingLine',
+  'begin',
   'setAuto',
   'setSpeed',
   'zoomBy',
@@ -35,11 +40,25 @@ export const CORE_METHODS = [
 
 export type CoreMethod = (typeof CORE_METHODS)[number]
 
+/** Start-up options of the engine core. */
+export interface EngineOpts {
+  autoEnabled: boolean
+  cores: number
+  W: number
+  H: number
+  dpr: number
+  forceTimer?: boolean
+  /** Waits for `begin` before drifting (the page's opening is still playing). */
+  hold?: boolean
+  /** Day or night, from the first frame. */
+  theme?: Theme
+}
+
 export interface InitMessage {
   type: 'init'
   canvases: { ghost: OffscreenCanvas; main: OffscreenCanvas; motes: OffscreenCanvas }
   lang: Lang
-  opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean }
+  opts: EngineOpts
   /** URL of the label font file, to load it inside the Worker. */
   fontUrl?: string
 }

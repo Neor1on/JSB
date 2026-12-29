@@ -94,7 +94,7 @@ Without WebGL2 or OffscreenCanvas, the same core runs on the main thread with Ca
 <td width="50%"><img src="docs/images/logic.jpg" alt="The Logic section with the live evaluation panel showing truth values"></td>
 </tr>
 <tr>
-<td><b>A dynamic island</b> holds everything: six reading sections, a random path, the name search, drift speed, sound, language and the way back to the present.</td>
+<td><b>A dynamic island</b> holds everything: six reading sections, a random path, the name search, drift speed, sound, language, day or night and the way back to the present.</td>
 <td><b>Logic, live.</b> The garden written in predicate calculus, with a panel that evaluates formulas on the decision you are looking at.</td>
 </tr>
 <tr>
@@ -104,6 +104,15 @@ Without WebGL2 or OffscreenCanvas, the same core runs on the main thread with Ca
 <tr>
 <td><b>Endless drift.</b> The camera wanders on its own; every few decisions a short echo appears. The margins note the life stage and the decision's folio.</td>
 <td><b>Bilingual.</b> Spanish and English, switchable from the island. The language never changes a life: answers are always computed on the Spanish text.</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/night.jpg" alt="Night mode: dark chestnut paper, ivory ink, and the two crossed lives in coral and pale blue"></td>
+</tr>
+<tr>
+<td colspan="2"><b>Night mode.</b> The same manuscript by candlelight: dark chestnut paper, ivory ink, the watermark in old gold, brighter fireflies, and moonlight instead of dusk. Day spreads from the switch as a growing circle of light, and night comes as the light shrinking back into it, like a lamp going out; the garden keeps running inside. It follows the system's dark mode the first time and remembers your choice; switch it with the sun/moon switch in the menu or <code>N</code>.</td>
+</tr>
+<tr>
+<td colspan="2"><b>The opening.</b> While everything loads, lights run along an infinity sign whose line fills with ink. Once ready, the line uncurls into the first path of the garden, and the garden grows from its first decision.</td>
 </tr>
 </table>
 
@@ -116,7 +125,7 @@ Without WebGL2 or OffscreenCanvas, the same core runs on the main thread with Ca
 
 Also:
 
-- **Infinite zoom** both ways: mouse wheel, pinch or keyboard (`+` `-`, arrows, `Space` to pause, `0` to return, `[` `]` for speed).
+- **Infinite zoom** both ways: mouse wheel, pinch or keyboard (`+` `-`, arrows, `Space` to pause, `0` to return, `[` `]` for speed, `N` for night mode).
 - **Sentences of a life**: up close, some branches show an ordinary choice of the stage they belong to (childhood behind, old age ahead, ancestors and descendants beyond).
 - **A ghost garden** behind the main one: other people's lives, forking at the same time.
 - **Soundscape** (optional): a Shepard–Risset tone that rises forever as you zoom in, with a distant pentatonic note at each decision.

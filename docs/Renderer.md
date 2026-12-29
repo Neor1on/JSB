@@ -63,7 +63,7 @@ A curve of an ancestor can measure millions of pixels. The browser subdivides it
 
 ## Ink
 
-- **By distance**: a precomputed palette of 32 tones, from light sepia (far) to almost black (near), and the width grows with size.
+- **By distance**: a precomputed palette of 32 tones, from the `far` colour to the `near` one of the current `InkStyle` (by day, light sepia to almost black; by night, dim brown to ivory), and the width grows with size. `setStyle` swaps it (see [[Engine core#Day and night]]).
 - **Enlarged tiny fans**: below 48 px they are drawn somewhat larger (up to ×1.85) so they read as brushstrokes; the enlargement fades out continuously.
 - **Blots on the nodes**: each node over 22 px carries an irregular ellipse of ink.
 
@@ -71,13 +71,13 @@ A curve of an ancestor can measure millions of pixels. The browser subdivides it
 At decisions already crossed (the `chain` from `drawBase`), the path taken keeps its ink and the others drop to 42 % (those of the last decision fade gradually). All the descendants inherit that opacity.
 
 ### Marked paths
-Up to two paths: the first in rubrication red (`RUBRIC`, `rgb(168, 58, 34)`) and the second in iron-gall blue (`IRON_GALL`, `rgb(46, 74, 112)`). They are thicker and visible even when the fan is tiny. Each node carries a ring per path and a label (`“Ana María” · 3/6`, with the quotation marks of the current language; `· end` on the destination). Each option of the decision sits on its branch: those taken in their path's ink, the rest in ordinary ink. If both paths take the same branch, the blue goes underneath and wider. See [[Journey of a name]].
+Up to two paths: the first in rubrication red and the second in iron-gall blue (`rubric` and `ironGall` of the palette: `rgb(168, 58, 34)` and `rgb(46, 74, 112)` by day, lifted to `rgb(228, 112, 84)` and `rgb(132, 170, 218)` by night). They are thicker and visible even when the fan is tiny. Each node carries a ring per path and a label (`“Ana María” · 3/6`, with the quotation marks of the current language; `· end` on the destination). Each option of the decision sits on its branch: those taken in their path's ink, the rest in ordinary ink. If both paths take the same branch, the blue goes underneath and wider. See [[Journey of a name]].
 
 ## Labels
 
 - **Fragments**: sentences from the [[Life text bank]], according to the stage of the fan's level (each child inherits its parent's level + 1), in the current language. They appear only within a band of scale (460–4400 px); at most 3 are shown.
 - With WebGL, texts are not drawn on the GPU: they are recorded and drawn on the 2D layer on top.
-- **Path labels**: they go apart, are always shown (up to 12) and have a paper-coloured halo so they read over the lines.
+- **Path labels**: they go apart, are always shown (up to 12) and have a paper-coloured halo (`InkStyle.halo`, dark at night) so they read over the lines.
 
 ## Related
 - [[Adaptive quality]]

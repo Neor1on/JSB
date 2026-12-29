@@ -1,7 +1,9 @@
+import type { OpeningLine } from '../loader'
 import labelFontUrl from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url'
 import { GardenCore, type CoreEvent, type LifeSlot, type SearchResult } from './GardenCore'
 import type { Lang } from '../i18n'
-import type { CoreMethod, FromWorker, ToWorker } from './protocol'
+import type { Theme } from './palette'
+import type { CoreMethod, EngineOpts, FromWorker, ToWorker } from './protocol'
 
 /**
  * What the interface sees of the engine, wherever it runs. In "worker" mode all
@@ -26,6 +28,14 @@ export interface EngineHandle {
   setOcclusion(bottom: number): void
   /** Language of the texts drawn in the garden. */
   setLang(lang: Lang): void
+  /** Day or night. Resolves once a frame in the new ink is on screen. */
+  setTheme(theme: Theme): Promise<void>
+  /** Resolves once the garden is fully drawn on screen. */
+  settled(): Promise<void>
+  /** The path that leads to the present, as drawn on screen (for the opening). */
+  openingLine(): Promise<OpeningLine>
+  /** The opening is over: the drift may start. */
+  begin(): void
   setAuto(on: boolean): void
   setSpeed(multiplier: number): void
   zoomBy(factor: number): void
@@ -64,11 +74,13 @@ export function createEngine(
   canvases: EngineCanvasElements,
   lang: Lang,
   onEvent: (e: CoreEvent) => void,
-  opts: { autoEnabled: boolean },
+  opts: { autoEnabled: boolean; theme?: Theme; hold?: boolean },
 ): EngineHandle {
   const rect = canvases.main.getBoundingClientRect()
-  const init = {
+  const init: EngineOpts = {
     autoEnabled: opts.autoEnabled,
+    theme: opts.theme,
+    hold: opts.hold,
     cores: navigator.hardwareConcurrency || 4,
     W: rect.width,
     H: rect.height,
@@ -136,6 +148,10 @@ export function createEngine(
     clearSecond: () => transport.call('clearSecond', []),
     setOcclusion: (bottom) => transport.call('setOcclusion', [bottom]),
     setLang: (l) => transport.call('setLang', [l]),
+    setTheme: (th) => transport.request<void>('setTheme', [th]),
+    settled: () => transport.request<void>('settled', []),
+    openingLine: () => transport.request<OpeningLine>('openingLine', []),
+    begin: () => transport.call('begin', []),
     setAuto: (on) => transport.call('setAuto', [on]),
     setSpeed: (m) => transport.call('setSpeed', [m]),
     zoomBy: (f) => transport.call('zoomBy', [f]),
@@ -158,7 +174,7 @@ function workerTransport(
   canvases: EngineCanvasElements,
   lang: Lang,
   onEvent: (e: CoreEvent) => void,
-  opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean },
+  opts: EngineOpts,
 ): Transport {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, (v: unknown) => void>()
@@ -198,7 +214,7 @@ function localTransport(
   canvases: EngineCanvasElements,
   lang: Lang,
   onEvent: (e: CoreEvent) => void,
-  opts: { autoEnabled: boolean; cores: number; W: number; H: number; dpr: number; forceTimer?: boolean },
+  opts: EngineOpts,
 ): Transport {
   const core = new GardenCore(canvases, lang, onEvent, opts)
   document.fonts?.ready.then(() => core.fontsReady())

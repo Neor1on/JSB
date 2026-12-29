@@ -15,6 +15,7 @@ import { STRINGS } from '../strings'
 import { LabyrinthLogo } from './LabyrinthLogo'
 import { LogicPanel } from './LogicPanel'
 import type { EngineStatus } from '../engine/GardenCore'
+import type { Theme } from '../theme'
 import {
   BackIcon,
   BookIcon,
@@ -24,12 +25,14 @@ import {
   IdeaIcon,
   LabyrinthIcon,
   LogicIcon,
+  MoonIcon,
   PauseIcon,
   PlayIcon,
   PresentIcon,
   SearchIcon,
   SoundOffIcon,
   SoundOnIcon,
+  SunIcon,
   TheoryIcon,
 } from './icons'
 
@@ -70,6 +73,9 @@ interface Props {
   onRandom: () => void
   onSearch: (text: string) => void
   onLang: (lang: Lang) => void
+  theme: Theme
+  /** `origin`: where the day / night circle starts (the switch). */
+  onToggleTheme: (origin?: { x: number; y: number }) => void
 }
 
 export function Island({
@@ -85,6 +91,8 @@ export function Island({
   onRandom,
   onSearch,
   onLang,
+  theme,
+  onToggleTheme,
 }: Props) {
   const lang = useLang()
   const t = STRINGS[lang]
@@ -205,6 +213,22 @@ export function Island({
                 <LabyrinthLogo className="logo" />
                 <span className="menu-title">{t.title}</span>
                 <span className="menu-status">{statusLabel}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  className={`theme-switch${theme === 'night' ? ' is-night' : ''}`}
+                  aria-checked={theme === 'night'}
+                  aria-label={t.island.nightMode}
+                  title={t.island.nightMode}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    onToggleTheme({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+                  }}
+                >
+                  <span className="theme-knob" aria-hidden="true" />
+                  <SunIcon className="theme-sun" />
+                  <MoonIcon className="theme-moon" />
+                </button>
               </div>
               <ul className="menu-grid" aria-label={t.island.sections}>
                 {sections.map((s) => {

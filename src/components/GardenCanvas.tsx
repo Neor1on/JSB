@@ -2,10 +2,13 @@ import { useEffect, useRef } from 'react'
 import { createEngine, type EngineHandle } from '../engine/EngineClient'
 import type { CoreEvent } from '../engine/GardenCore'
 import type { Lang } from '../i18n'
+import type { Theme } from '../engine/palette'
 
 interface Props {
   /** Initial language (later changes go through the engine's API). */
   lang: Lang
+  /** Initial theme, so the first frame is already drawn in the right ink. */
+  theme: Theme
   /** Accessible description of the drawing. */
   label: string
   onEvent: (e: CoreEvent) => void
@@ -18,7 +21,7 @@ interface Props {
  * the fireflies. The canvases are created on each mount because, once handed
  * to the Worker (transferControlToOffscreen), they cannot be handed over again.
  */
-export function GardenCanvas({ lang, label, onEvent, autoEnabled, onReady }: Props) {
+export function GardenCanvas({ lang, theme, label, onEvent, autoEnabled, onReady }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const onEventRef = useRef(onEvent)
   onEventRef.current = onEvent
@@ -49,6 +52,8 @@ export function GardenCanvas({ lang, label, onEvent, autoEnabled, onReady }: Pro
 
     const engine = createEngine({ ghost, main, motes }, lang, (e) => onEventRef.current(e), {
       autoEnabled,
+      theme,
+      hold: true,
     })
     onReady(engine)
     if (import.meta.env.DEV) (window as unknown as { __garden: EngineHandle }).__garden = engine

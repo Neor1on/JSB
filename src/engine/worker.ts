@@ -28,7 +28,12 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     if (msg.type === 'call' && core && allowed.has(msg.method)) {
       const fn = (core as unknown as Record<string, (...a: unknown[]) => unknown>)[msg.method]
       const value = fn.apply(core, msg.args)
-      if (msg.id !== undefined) post({ type: 'reply', id: msg.id, value })
+      if (msg.id !== undefined) {
+        const id = msg.id
+        // Some methods answer later (setTheme: once the new ink is drawn).
+        if (value instanceof Promise) void value.then((v) => post({ type: 'reply', id, value: v }))
+        else post({ type: 'reply', id, value })
+      }
     }
   } catch (err) {
     post({ type: 'error', message: err instanceof Error ? err.message : String(err) })

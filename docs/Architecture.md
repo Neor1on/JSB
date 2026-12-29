@@ -76,6 +76,10 @@ flowchart TB
 | `src/engine/soundscape.ts` | main | Sound. See [[Soundscape]]. |
 | `src/backdrop.ts`, `src/paper.ts` | main | Flattened backdrop and rust. See [[Flattened backdrop]]. |
 | `src/i18n.ts` | main | Site language: detection, saving, React context. See [[Interface#Languages]]. |
+| `src/components/ThemeFx.tsx` | Details of the day / night change: ink edge of the circle, rim, rays or stars, sparks |
+| `src/loader.ts` | The opening: waits for every resource and uncurls the infinity into the garden's first path |
+| `src/theme.ts` | main | Day or night: detection, saving, applying to the page. See [[Interface#Day and night]]. |
+| `src/engine/palette.ts` | both | The engine's inks for each theme. See [[Engine core#Day and night]]. |
 | `src/strings.ts` | main | Interface texts in Spanish and English. |
 | `src/content.ts` | main | Reading sections and echoes, in both languages. |
 

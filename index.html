@@ -6,9 +6,100 @@
     <meta name="description" content="Una representación fractal del tiempo que se bifurca, a partir del cuento de Jorge Luis Borges." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Jardín de senderos</title>
+    <meta name="theme-color" content="#f2ece0" />
+    <script>
+      // Day or night before the first paint, so a night visit never flashes light paper.
+      try {
+        var t = localStorage.getItem('jardin.theme')
+        if (t !== 'day' && t !== 'night') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
+    <style>
+      /* The loading screen: inline, so it is there before anything else loads. */
+      #loader { --ld-paper: #f2ece0; --ld-ink: rgb(30, 26, 22); --ld-light: #b9762a;
+        position: fixed; inset: 0; z-index: 100; overflow: hidden; }
+      [data-theme='night'] #loader { --ld-paper: #15120e; --ld-ink: rgb(239, 228, 207); --ld-light: #ffd08a; }
+      .ld-bg { position: absolute; inset: 0; background: var(--ld-paper); transition: opacity 900ms ease; }
+      .ld-fig { position: absolute; left: 50%; top: 50%; width: min(340px, 72vw); aspect-ratio: 2;
+        transform: translate(-50%, -50%); }
+      .ld-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      .ld-fig path { fill: none; stroke: var(--ld-ink); stroke-width: 1; stroke-linecap: round; }
+      .ld-strands { transition: opacity 500ms ease; }
+      #ld-ink { stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 450ms ease; }
+      .ld-dot { position: absolute; left: 50%; top: 50%; border-radius: 50%; background: var(--ld-light);
+        will-change: transform; }
+      .ld-dots { transition: opacity 300ms ease; }
+      .ld-line { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .ld-line path { fill: none; stroke: var(--ld-ink); stroke-linecap: round; stroke-linejoin: round; }
+      .ld-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      #loader.is-open { pointer-events: none; }
+      #loader.is-open .ld-bg, #loader.is-open .ld-strands, #loader.is-open .ld-dots { opacity: 0; }
+      #loader.is-open #ld-ink { visibility: hidden; }
+    </style>
+    <noscript><style>#loader { display: none; }</style></noscript>
   </head>
   <body>
     <div id="root"></div>
+    <div id="loader" role="status">
+      <div class="ld-bg"></div>
+      <div class="ld-fig">
+        <svg viewBox="-150 -75 300 150" aria-hidden="true">
+          <g class="ld-strands"></g>
+          <path id="ld-ink" pathLength="1" />
+        </svg>
+        <div class="ld-dots"></div>
+      </div>
+      <span class="ld-text">Cargando… / Loading…</span>
+    </div>
+    <script>
+      // The infinity: strands that part in the lobes and meet again at the
+      // crossing, like the garden's paths, with lights running along them. The
+      // lights only animate `transform`, so they keep moving while the page
+      // loads. src/loader.ts takes it from here (progress and opening).
+      ;(function () {
+        var fig = document.querySelector('.ld-fig')
+        var unit = fig.clientWidth / 300
+        // A lemniscate from the crossing: right lobe first, then the left one.
+        function at(k, u) {
+          var t = u * 2 * Math.PI - Math.PI / 2
+          var s = Math.sin(t), c = Math.cos(t), d = 1 + s * s
+          return [(118 * (1 + 0.09 * k) * c) / d, (142 * (1 + 0.24 * k) * s * c) / d]
+        }
+        function path(k) {
+          var pts = []
+          for (var i = 0; i <= 160; i++) pts.push(at(k, i / 160).map(function (v) { return v.toFixed(2) }).join(' '))
+          return 'M' + pts.join('L')
+        }
+        document.getElementById('ld-ink').setAttribute('d', path(0))
+        var strands = document.querySelector('.ld-strands')
+        ;[-2, -1, 0, 1, 2].forEach(function (k) {
+          var p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+          p.setAttribute('d', path(k))
+          p.style.opacity = 0.5 - 0.1 * Math.abs(k)
+          strands.appendChild(p)
+        })
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        var dots = document.querySelector('.ld-dots')
+        // Each light: its strand, seconds per lap, length of its tail, size.
+        ;[[0, 2.6, 14, 7], [2, 3.4, 6, 4], [-2, 2.1, 6, 4]].forEach(function (l) {
+          var frames = []
+          for (var i = 0; i <= 64; i++) {
+            var p = at(l[0], i / 64)
+            frames.push({ transform: 'translate(' + p[0] * unit + 'px,' + p[1] * unit + 'px)' })
+          }
+          for (var j = 0; j < l[2]; j++) {
+            var f = 1 - j / l[2]
+            var size = l[3] * (0.35 + 0.65 * f)
+            var dot = document.createElement('span')
+            dot.className = 'ld-dot'
+            dot.style.cssText = 'width:' + size + 'px;height:' + size + 'px;margin:' + -size / 2 + 'px;opacity:' + f * f
+            dots.appendChild(dot)
+            dot.animate(frames, { duration: l[1] * 1000, iterations: Infinity, delay: -l[1] * 1000 + -j * -22 })
+          }
+        })
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

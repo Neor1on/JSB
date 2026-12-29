@@ -38,6 +38,8 @@ export interface Strings {
     sound: string
     silence: string
     toPresent: string
+    /** The day / night switch (checked = night). */
+    nightMode: string
     backToMenu: string
     close: string
   }
@@ -147,6 +149,7 @@ export const STRINGS: Record<Lang, Strings> = {
       sound: 'Sonido',
       silence: 'Silencio',
       toPresent: 'Volver al presente',
+      nightMode: 'Modo noche (N)',
       backToMenu: 'Volver al menú',
       close: 'Cerrar',
     },
@@ -266,6 +269,7 @@ export const STRINGS: Record<Lang, Strings> = {
       sound: 'Sound',
       silence: 'Silent',
       toPresent: 'Back to the present',
+      nightMode: 'Night mode (N)',
       backToMenu: 'Back to the menu',
       close: 'Close',
     },

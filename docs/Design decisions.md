@@ -127,7 +127,22 @@ Each decision records **the options considered**, **which one was chosen** and *
 - **How the lives survive the language**: the dilemma and sentence banks are parallel in both languages (same lists, same order, same lengths), journey steps store indices, and the answers are always hashed on the Spanish question. Switching language translates a life without changing it. See [[Interface#Languages]] and [[Journey of a name#Two languages]].
 - **Unchanged**: internal identifiers that are data keys (`infancia`, `muy-lenta`, the section ids) stay in Spanish so saved preferences and hashes keep working.
 
+## D-23 Night mode
+- **Palette**: **library by candlelight** (dark chestnut paper, ivory ink) · cyanotype (midnight blue, cream ink) · charcoal and silver.
+- **Cyclic light at night**: **moonlight** · candlelight · no cycle.
+- **Start and switch**: **follow the system + button** (and the `N` key, remembered) · always day + button.
+- **Transition**: **soft fade** · instant.
+- **Chosen**: the ones in bold. It is the same manuscript at night, not another site: the watermark turns old gold, the rust fades, the two lives get lifted inks that glow on the dark, and the fireflies shine more.
+- **How**: every colour lives in one place per layer (CSS variables, `PAPERS` in the backdrop, `PALETTES` in the engine). Switching costs one redraw and one backdrop composition, and nothing per frame. See [[Interface#Day and night]].
+- **Revised after trying it**: the text button changed width ("Day mode" / "Night mode") and pushed the controls onto a second line, so it became a fixed-width sun/moon switch in the menu header. The soft fade was too plain, and a sunset/dawn sky sweeping the screen was too slow and covered the garden with flat colour. Then a quick translucent flash with the change at its peak; finally, on the author's suggestion (the expanding toggle of imabi.org, Darkmode.js), a **circle of light from the switch**: to day the lit garden grows out of it, to night the daylight shrinks back into it like a lamp going out, each with a rim of light, in 0.65 s and with the garden live inside (View Transitions). Then, asked for more detail at the same cost: an ink-like rippling edge, sun rays or stars, sparks, and a live switch, all only transform and opacity. Finally, the View Transition's frozen picture of the old page clashed with the moving garden, so the old theme became a live colour "mirror" of the new one (invert + hue-rotate); that was far too heavy on an integrated GPU. Final: the garden is live in the new ink everywhere and only the old paper lingers beneath it, clipped by the circle (a plain image layer). The flash stays as the fallback. The other theme's paper is composed in advance so it starts at once.
+
 ---
+
+## D-24 The page opens from an infinity
+
+- **Decision**: a loading screen with an infinity sign that, once everything is loaded, uncurls into the garden's first path.
+- **Why**: the author asked for it; it hides the slow first compositions and tells the idea of the page (endless time becoming the first line of time) instead of showing a spinner.
+- **How**: inline in `index.html`, lights moved by the GPU, real progress as ink on the line. See [[Interface#The opening]].
 
 ## Open options for future improvements
 

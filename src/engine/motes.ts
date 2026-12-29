@@ -27,6 +27,8 @@ export class Motes {
   }
 
   private count = 40
+  /** Brightness: on the night paper the fireflies glow more. */
+  glow = 1
   private cleared = false
 
   resize(W: number, H: number) {
@@ -112,7 +114,7 @@ export class Motes {
     const cy = this.H / 2
     for (const m of this.motes) {
       const twinkle = 0.5 + 0.5 * Math.sin(time * 1.3 * m.speed + m.phase)
-      ctx.globalAlpha = (0.12 + 0.45 * twinkle * twinkle) * (0.3 + 0.5 * m.z)
+      ctx.globalAlpha = Math.min(1, (0.12 + 0.45 * twinkle * twinkle) * (0.3 + 0.5 * m.z) * this.glow)
       const s = m.size
       ctx.drawImage(this.sprite, cx + m.x - s, cy + m.y - s, s * 2, s * 2)
     }

@@ -18,6 +18,7 @@ tags: [garden, glossary]
 - **Budget**: how many paths may be drawn per frame. Set by the [[Adaptive quality]].
 - **Snapshot**: the image of the [[Ghost garden]], redone every few tenths of a second.
 - **Rubrication**: the red ink that marked titles and initials in manuscripts; here it marks the first life searched for.
+- **Night mode**: the same manuscript by candlelight; dusk becomes moonlight. See [[Interface#Day and night]].
 - **Iron-gall ink**: the blue-black ink of old manuscripts; here it marks the second life.
 - **Common garden**: each decision poses a fixed question and each option has a fixed branch; names only answer. See [[Journey of a name#The common garden]].
 - **OffscreenCanvas**: a canvas that can be used off the main thread. See [[Worker and protocol]].
