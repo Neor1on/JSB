@@ -11,6 +11,10 @@ dist/
 # If the repository is private and you want to version it, remove this line.
 Cuento.md
 
+# The author's original sketch of the idea: a local reference, not part of the
+# site.
+Ejemplo de representacion.png
+
 # System
 .DS_Store
 Thumbs.db
