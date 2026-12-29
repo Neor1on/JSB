@@ -15,9 +15,9 @@ Cuento.md
 .DS_Store
 Thumbs.db
 
-# Claude skills installed from other repositories: third-party, with their
-# own licences, and not part of the project.
-.claude/skills/
+# Claude Code local configuration (dev-server preview, skills installed from
+# other repositories): personal tooling, not part of the project.
+.claude/
 
 # Obsidian: the theme belongs to another author and the workspace is local
 # configuration.
