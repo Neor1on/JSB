@@ -33,7 +33,7 @@ stateDiagram-v2
 > If what was typed is not a valid name, the reason appears below ("A name has no numbers.") and nothing is searched. See [[Journey of a name]].
 
 > [!note] The day / night switch
-> A small track with the sun and the moon, in the menu header; a knob of light slides to the one in force (warm by day, moonlit by night) with the island's springy curve. It has a fixed width, so the menu never reflows (a text button did: "Day mode" pushed the controls onto a second line). It is a real `role="switch"`, checked at night, labelled "Night mode (N)", and the change spreads from it as a circle of light (see [[Interface#Day and night]]). The island is not covered by the theme's flash, and its colour and shadow transition (420 ms): at night it is slightly lighter than the paper with a fine ivory edge. See [[Interface#Day and night]].
+> A small track with the sun and the moon, in the menu header; a knob of light slides to the one in force (warm by day, moonlit by night) with the island's springy curve. It has a fixed width, so the menu never reflows (a text button did: "Day mode" pushed the controls onto a second line). It is a real `role="switch"`, checked at night, labelled "Night mode (N)", and the change spreads from it as a circle of light (see [[Interface#Day and night]]). The island catches the light with a glow drawn once (`.island::after`), of which only the opacity moves. At night it is slightly lighter than the paper with a fine ivory edge. See [[Interface#Day and night]].
 
 ## Animation
 

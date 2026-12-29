@@ -14,7 +14,7 @@ import { stepText } from './lifeDecisions'
 import { STAGE_LABEL, stageOf } from './lifeTexts'
 import { STRINGS } from './strings'
 import { loadAll, loadFonts, playOpening } from './loader'
-import { ThemeFx, THEME_REVEAL_MS, inkCircleFrames, type ThemeFxState } from './components/ThemeFx'
+import { runReveal, ThemeDisc, ThemeFx, type ThemeFxState } from './components/ThemeFx'
 import { applyThemeToDocument, initialTheme, saveTheme, type Theme } from './theme'
 
 const prefersReducedMotion =
@@ -40,9 +40,6 @@ function loadSpeed(): SpeedId {
   }
   return 'media'
 }
-
-/** The day / night circle needs clip-path shapes; otherwise a quick flash is used. */
-const supportsReveal = typeof CSS !== 'undefined' && CSS.supports('clip-path', 'path(evenodd, "M0 0 H1 V1 Z")')
 
 /** Centre of an element on screen (where the day / night circle starts). */
 function centreOf(el: Element | null): { x: number; y: number } {
@@ -96,16 +93,14 @@ export default function App() {
   const [fading, setFading] = useState(false)
   /** The page's opening: loading, the garden growing (the interface comes in), and done. */
   const [opening, setOpening] = useState<'loading' | 'arriving' | 'done'>('loading')
-  /** Day or night, and the veil that covers the page while it changes. */
+  /** Day or night. */
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const themeRef = useRef(theme)
-  /** The flash over the living garden while the theme changes: sunlight or darkness. */
-  const [veil, setVeil] = useState<{ sky: 'dusk' | 'dawn'; key: number } | null>(null)
   const switchingTheme = useRef(false)
   /** The details of the day / night circle (rim, rays or stars, sparks). */
   const [fx, setFx] = useState<ThemeFxState | null>(null)
   const fxRef = useRef<HTMLDivElement>(null)
-  const oldPaperRef = useRef<HTMLDivElement>(null)
+  const discRef = useRef<HTMLDivElement>(null)
 
   // Events from the engine (from the Worker or the main thread).
   const onEngineEvent = useCallback((e: CoreEvent) => {
@@ -187,78 +182,61 @@ export default function App() {
   //    from the switch until it covers the screen;
   //  - to night: the old daylight shrinks back into the switch, like a lamp
   //    going out, and leaves the night behind it.
-  // Inside the circle the garden keeps running. Without View Transitions, a
-  // quick flash of sunlight (or darkness) does the change instead.
+  // The garden keeps running throughout.
   const toggleTheme = useCallback((origin?: { x: number; y: number }) => {
     if (switchingTheme.current) return
     switchingTheme.current = true
     const next: Theme = themeRef.current === 'night' ? 'day' : 'night'
     saveTheme(next)
-    const commitAll = (showPaper: () => void, engineDone = false) => {
+    const commit = () => {
       themeRef.current = next
       setTheme(next)
       applyThemeToDocument(next)
-      if (!engineDone) engineRef.current?.setTheme(next)
-      showPaper()
     }
-    const done = () => {
-      switchingTheme.current = false
-    }
-    const prepared = backdropRef.current?.prepare(next) ?? Promise.resolve(() => undefined)
-    void prepared.then((showPaper) => {
+    const prepared = backdropRef.current?.prepare(next) ?? Promise.resolve({ image: '', show: () => undefined })
+    // The engine (another thread) gets the new ink first. The circle starts
+    // only once a frame in the new ink is on screen: on a slow machine that
+    // first frame can take a while, and otherwise the circle would run over a
+    // garden still in the old ink. (At most 800 ms, in case no frame comes.)
+    void prepared.then((paper) => {
+      const inked = engineRef.current?.setTheme(next) ?? Promise.resolve()
       if (prefersReducedMotion) {
-        commitAll(showPaper)
-        done()
-        return
-      }
-      if (!supportsReveal) {
-        // Fallback: the flash peaks at ~150 ms (styles.css): change everything there.
-        const key = Date.now()
-        setVeil({ sky: next === 'night' ? 'dusk' : 'dawn', key })
-        window.setTimeout(() => commitAll(showPaper), 150)
-        window.setTimeout(() => {
-          setVeil((v) => (v?.key === key ? null : v))
-          done()
-        }, 1000)
+        commit()
+        paper.show()
+        switchingTheme.current = false
         return
       }
       const o = origin ?? centreOf(document.querySelector('.island'))
-      const R = Math.hypot(Math.max(o.x, innerWidth - o.x), Math.max(o.y, innerHeight - o.y))
+      const R = Math.hypot(Math.max(o.x, innerWidth - o.x), Math.max(o.y, innerHeight - o.y)) + 2
       const toDay = next === 'day'
       const key = Date.now()
-      // The old paper, kept for the length of the change (the URL lives on for 2 s).
-      const stage = stageRef.current
-      const oldPaper = stage
-        ? { image: stage.style.backgroundImage, color: getComputedStyle(stage).backgroundColor }
-        : null
-      // The engine (another thread) gets the new ink first. The circle starts
-      // only once a frame in the new ink is on screen: on a slow machine that
-      // first frame can take a while, and otherwise the circle would run over a
-      // garden still in the old ink. (At most 800 ms, in case no frame comes.)
-      const inked = engineRef.current?.setTheme(next) ?? Promise.resolve()
       const timeout = new Promise<void>((r) => window.setTimeout(r, 800))
       void Promise.race([inked, timeout]).then(() => requestAnimationFrame(() => {
+        // The garden is live everywhere, already in the new ink. Beneath it, a
+        // disc of paper: to day, the new paper grows over the old one; to
+        // night, the old paper shrinks over the new one.
+        const stage = stageRef.current
+        const inside = toDay
+          ? { image: paper.image, color: 'var(--paper)' }
+          : {
+              image: stage?.style.backgroundImage ?? '',
+              color: stage ? getComputedStyle(stage).backgroundColor : 'transparent',
+            }
+        const change: ThemeFxState = { x: o.x, y: o.y, R, dawn: toDay, key, paper: inside }
         flushSync(() => {
-          commitAll(showPaper, true)
-          setFx({ x: o.x, y: o.y, R, dawn: toDay, key, oldPaper })
+          commit()
+          setFx(change)
         })
-        // The garden is live everywhere, already in the new ink. Only the old
-        // paper lingers beneath it, clipped by the circle: outside the growing
-        // one (to day) or inside the shrinking one (to night). A plain image
-        // layer: nothing is re-coloured or read back.
-        const frames = inkCircleFrames(o.x, o.y, R, toDay, key, toDay ? { W: innerWidth, H: innerHeight } : undefined)
-        const anim = oldPaperRef.current?.animate(
-          { clipPath: frames },
-          { duration: THEME_REVEAL_MS, easing: 'linear', fill: 'forwards' },
-        )
-        // The details start together with the circle.
-        fxRef.current?.classList.add('is-run')
+        if (!toDay) paper.show()
+        const disc = discRef.current
         const finish = () => {
-          done()
+          if (toDay) paper.show()
+          else if (disc) disc.style.visibility = 'hidden'
+          switchingTheme.current = false
           // The stars and the island's glow outlast the circle a little.
           window.setTimeout(() => setFx((f) => (f?.key === key ? null : f)), 700)
         }
-        if (anim) void anim.finished.catch(() => undefined).then(finish)
+        if (disc) void runReveal(change, disc, fxRef.current).finished.catch(() => undefined).then(finish)
         else finish()
       }))
     })
@@ -544,15 +522,7 @@ export default function App() {
     <LangContext.Provider value={lang}>
     <div className={`app${opening === 'done' ? '' : ` is-${opening}`}${fx ? (fx.dawn ? ' fx-dawn' : ' fx-dusk') : ''}`}>
       <div ref={stageRef} className={`stage${fading ? ' is-fading' : ''}`}>
-        {fx?.oldPaper && (
-          <div
-            ref={oldPaperRef}
-            key={fx.key}
-            className="theme-oldpaper"
-            aria-hidden="true"
-            style={{ backgroundImage: fx.oldPaper.image, backgroundColor: fx.oldPaper.color }}
-          />
-        )}
+        {fx && <ThemeDisc ref={discRef} key={fx.key} fx={fx} />}
         <GardenCanvas
           lang={lang}
           theme={themeRef.current}
@@ -612,7 +582,6 @@ export default function App() {
         />
       )}
 
-      {veil && <div key={veil.key} className={`theme-flash is-${veil.sky}`} aria-hidden="true" />}
       {fx && <ThemeFx ref={fxRef} key={fx.key} fx={fx} />}
 
       <footer className="readout">

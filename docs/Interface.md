@@ -16,7 +16,7 @@ aliases: [App]
 | `speed` | the visitor; remembered in `localStorage` | Drift speed |
 | `lang` | the visitor or the browser; remembered in `localStorage` | Site language. See [[#Languages]] |
 | `theme` | the visitor or the system's dark mode; remembered in `localStorage` | Day or night. See [[#Day and night]] |
-| `fx`, `veil` | switching theme | The day / night circle (old paper, rim, rays or stars, sparks); the flash used where `backdrop-filter` is missing |
+| `fx` | switching theme | The day / night circle (disc of paper, rim, rays or stars, sparks) |
 | `sound` | the visitor | Sound on or off |
 | `echo` | crossing every 3 decisions | Short sentence that appears and fades (stored as an index, so it follows the language) |
 | `journey` | a search, a crossing or a "what if?" | Journey card (`JourneyCard`): the two lives, the active one, the step and where they part. See [[Journey of a name]] |
@@ -82,40 +82,40 @@ sequenceDiagram
   participant A as App
   participant B as Backdrop
   participant E as Engine
-  participant M as Old paper
+  participant M as Disc of paper
   U->>A: switch / N
   A->>B: prepare(other theme)
   B-->>A: ready (usually composed in advance)
   A->>E: setTheme → new inks
   E-->>A: a frame in the new ink is on screen
-  A->>A: data-theme → CSS · new paper
-  A->>M: old paper beneath the live garden
-  M->>M: circle from the switch (0.65 s)
-  Note over M: to day: a hole that grows from the switch<br/>to night: a disc that shrinks into it
+  A->>A: data-theme → CSS
+  A->>M: disc of paper beneath the live garden
+  M->>M: circle from the switch (0.65 s, GPU only)
+  Note over M: to day: a disc of the new paper grows from the switch<br/>to night: a disc of the old paper shrinks into it
 ```
 
   - **To day**: the new, lit garden appears inside a circle that grows from the switch until it covers the screen; a rim of light runs along its edge, as if everything were being lit up.
   - **To night**: the reverse. The old daylight shrinks back into the switch like a lamp going out, with a warm halo around its edge, and leaves the night behind.
-  - **Everything stays live**, on both sides of the edge: the garden switches to the new ink at once, and only the **old paper** lingers beneath it (`.theme-oldpaper`, the previous backdrop image, kept alive for 2 s), clipped by the circle: the screen minus the circle (to day, an even-odd `path()`) or only the circle (to night, a `polygon()`). So at dawn the garden outside the circle is the new ink on the dark paper, unlit, and it lights up as the circle passes.
-  - It is a plain image layer under the canvases: nothing is filtered or read back. Two earlier attempts were dropped:
+  - **Everything stays live**, on both sides of the edge: the garden switches to the new ink at once, and only the paper beneath it changes with the circle.
+  - **The disc** (`ThemeDisc`, `runReveal`): a round box scales up or down while the paper inside it scales the opposite way, so the paper stays still and only the edge moves. Both are `transform` animations: the browser repaints nothing, and the GPU keeps going even if the main thread is busy. The two scales go in 60 geometric steps, close enough to cancel out to within 0.2 %.
+  - Earlier attempts that were dropped:
     - **View Transitions**: the old page is a still picture, so while the garden moved the frozen branches jumped where the circle passed (and taking the picture cost a ~100 ms frame).
     - **A colour "mirror"** (`backdrop-filter: invert(1) hue-rotate(180deg)` over the page): it looked right, but re-colouring the whole screen every frame was far too heavy on an integrated GPU.
+    - **A clipped layer** (an animated `clip-path` with a rippling, ink-like edge): the browser had to repaint the whole screen on the processor at every frame.
   - The fade under the bottom readouts steps aside during the change (it would switch colour all at once) and comes back in 0.4 s.
   - The engine (in its own thread) is told first, and its `setTheme` answers only once a frame in the new ink is **on the canvas** (it counts frames). Only then do the CSS, the paper and the circle start, together. On a slow machine that first frame (which redraws the ghost and the labels) can take a few hundred ms; without this wait the circle ran over a garden still in the old ink, which changed afterwards. If no frame comes within 800 ms, it goes ahead anyway.
   - **Details** (`components/ThemeFx.tsx`, CSS `.theme-fx`), all made only of layers that move or fade (`transform`, `opacity`) and that exist only during the change:
-    - **Ink edge**: the circle is a 72-point polygon whose outline ripples like ink spreading on paper, strongest halfway. Its 17 keyframes are computed once per change (`inkCircleFrames`), with the easing baked in.
-    - **Rim of light** along the edge, scaled in step with the circle.
-    - **Sun rays** (to day): a conic gradient from the switch that turns slightly and fades.
-    - **Stars** (to night): 22 small lights that come on in the new night, twinkle and go out.
-    - **Sparks**: 24 golden motes thrown out with the light (day) or pulled back into the switch (night).
+    - **Rim of light** along the edge, in step with the circle. It and the rays are 512 px images stretched by the GPU: at full size they were textures of up to 16 million pixels.
+    - **Sun rays** (to day): drawn once on a small canvas; they turn slightly and fade.
+    - **Stars** (to night): 12 small lights that come on in the new night, twinkle and go out.
+    - **Sparks**: 12 golden motes thrown out with the light (day) or pulled back into the switch (night).
     - **Live switch**: the knob jumps and a ring bursts from it, and the island catches the new light (warm by day, moonlight at night; at night, when the light reaches the switch).
-  - The details wait (paused) until the circle starts (`is-run`). Measured: 60 fps during the change, with no frame over 18 ms.
+  - The details wait (paused) until the circle starts (`is-run`). See the measurements in [[Performance]] (round 10).
   - With the `N` key the circle starts at the island.
   - The new paper is ready before it starts: the [[Flattened backdrop]] composes the other theme's paper in advance when things are quiet (see [[Flattened backdrop#The other paper, ready in advance]]).
-  - **Without `backdrop-filter`** (older browsers): a quick translucent flash, sunlight from the top corner or darkness from the edges, with the change at its peak (`.theme-flash`, one second).
   - With "reduce motion" the switch is instant.
 - **Files**: `src/theme.ts` (detection, saving, `applyThemeToDocument`, which also updates `<meta name="theme-color">`), `src/engine/palette.ts` (the engine's inks) and the night variables in `styles.css`.
-- **Cost**: none per frame. The garden is redrawn once and the backdrop recomposed once.
+- **Cost**: none per frame. The garden is redrawn once. The paper that leaves is kept for the next switch, so nothing is composed unless the dusk moved meanwhile, and then 2 s later.
 
 ## Keyboard shortcuts
 

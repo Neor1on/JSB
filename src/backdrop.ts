@@ -77,18 +77,33 @@ interface Base {
   r: number
 }
 
-/** The other theme's backdrop, composed in advance so switching is instant. */
-interface Spare {
+/** Quiet time after a day / night change before anything is composed again. */
+const AFTER_SWITCH_MS = 2000
+
+/** A finished backdrop image and what it was composed for. */
+interface Sheet {
   theme: Theme
   W: number
   H: number
+  dusk: number
   url: string
 }
 
+/** The other theme's paper, ready to be shown. */
+export interface PreparedPaper {
+  /** CSS `background-image` value (empty if it could not be composed). */
+  image: string
+  show: () => void
+}
+
 export class Backdrop {
-  private url: string | null = null
+  /** The backdrop on screen. */
+  private sheet: Sheet | null = null
   private bases: Partial<Record<Theme, Base>> = {}
-  private spare: Spare | null = null
+  /** The other theme's, kept ready so switching is instant. */
+  private spare: Sheet | null = null
+  /** No composing before this time (ms): the day / night change is running. */
+  private quietUntil = 0
   private spareTimer = 0
   private foxing: HTMLCanvasElement | null = null
   private watermarks: Partial<Record<Theme, HTMLImageElement>> = {}
@@ -146,26 +161,23 @@ export class Backdrop {
   }
 
   /**
-   * Prepares the other paper without showing it: composes and decodes it, then
-   * resolves with a function that puts it on screen at once. So the interface
-   * can switch everything (paper, inks, CSS) in the same instant.
+   * Prepares the other paper without showing it: composes and decodes it unless
+   * it is already there. `show` puts it on screen at once, and the paper it
+   * replaces becomes the spare: switching back and forth composes nothing.
    */
-  async prepare(theme: Theme): Promise<() => void> {
+  async prepare(theme: Theme): Promise<PreparedPaper> {
     window.clearTimeout(this.spareTimer)
-    const spare = this.spare
-    let url: string | null
-    if (spare && spare.theme === theme && spare.W === this.size.W && spare.H === this.size.H) {
-      // Ready in advance (perhaps one dusk step behind: the next update fixes it).
-      url = spare.url
-      this.spare = null
-    } else {
-      url = await this.render(theme)
-    }
-    return () => {
-      this.theme = theme
-      if (url) this.show(url)
-      // Bring it to the current dusk step if the spare was older.
-      this.schedule(0)
+    // Ready in advance (perhaps some dusk steps behind: corrected afterwards).
+    const next = this.theme !== theme && this.hasSpare() ? this.spare : await this.render(theme)
+    return {
+      image: next ? `url("${next.url}")` : '',
+      show: () => {
+        this.theme = theme
+        this.quietUntil = performance.now() + AFTER_SWITCH_MS
+        if (next) this.show(next)
+        const { W, H } = this.size
+        if (!next || next.dusk !== this.duskStep || next.W !== W || next.H !== H) this.schedule(0)
+      },
     }
   }
 
@@ -182,7 +194,7 @@ export class Backdrop {
     this.disposed = true
     window.clearTimeout(this.timer)
     window.clearTimeout(this.spareTimer)
-    if (this.url) URL.revokeObjectURL(this.url)
+    if (this.sheet) URL.revokeObjectURL(this.sheet.url)
     if (this.spare) URL.revokeObjectURL(this.spare.url)
   }
 
@@ -214,46 +226,53 @@ export class Backdrop {
   }
 
   private async composeSpare(): Promise<void> {
-    const theme = this.other
-    const { W, H } = this.size
-    const url = await this.render(theme)
-    if (!url) return
-    if (this.disposed || this.theme === theme) return URL.revokeObjectURL(url)
+    const sheet = await this.render(this.other)
+    if (!sheet) return
+    if (this.disposed || this.theme === sheet.theme) return URL.revokeObjectURL(sheet.url)
     if (this.spare) URL.revokeObjectURL(this.spare.url)
-    this.spare = { theme, W, H, url }
+    this.spare = sheet
   }
 
   private schedule(delay: number) {
     window.clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.compose(), delay)
+    const wait = Math.max(delay, this.quietUntil - performance.now())
+    this.timer = window.setTimeout(() => this.compose(), wait)
   }
 
   private compose() {
-    const theme = this.theme
-    void this.render(theme).then((url) => {
-      if (!url) return
+    void this.render(this.theme).then((sheet) => {
+      if (!sheet) return
       // A later request (another theme) already replaced this one.
-      if (theme !== this.theme || this.disposed) return URL.revokeObjectURL(url)
-      this.show(url)
+      if (sheet.theme !== this.theme || this.disposed) return URL.revokeObjectURL(sheet.url)
+      this.show(sheet)
     })
   }
 
-  /** Puts a composed backdrop on screen and releases the previous one. */
-  private show(url: string) {
-    if (this.disposed) return URL.revokeObjectURL(url)
-    const old = this.url
-    this.url = url
-    this.el.style.backgroundImage = `url("${url}")`
-    // Release the previous image once the new one is in place.
-    // (2 s: the day / night change still shows the old paper meanwhile.)
-    if (old && old !== url) window.setTimeout(() => URL.revokeObjectURL(old), 2000)
+  /** Puts a composed backdrop on screen; the previous one is kept as the spare or released. */
+  private show(sheet: Sheet) {
+    if (this.disposed) return URL.revokeObjectURL(sheet.url)
+    const old = this.sheet
+    if (this.spare === sheet) this.spare = null
+    this.sheet = sheet
+    this.el.style.backgroundImage = `url("${sheet.url}")`
+    let unused = old
+    if (old && old.theme !== sheet.theme) {
+      unused = this.spare
+      this.spare = old
+    }
+    // Released once the new one is in place.
+    if (unused) {
+      const { url } = unused
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+    }
     if (this.watermarks[this.theme]) this.onShown()
     this.scheduleSpare()
   }
 
-  /** Composes the backdrop of a theme at the current size and dusk step; resolves with a decoded image URL. */
-  private render(theme: Theme): Promise<string | null> {
+  /** Composes the backdrop of a theme at the current size and dusk step; resolves with its decoded image. */
+  private render(theme: Theme): Promise<Sheet | null> {
     const { W, H } = this.size
+    const step = this.duskStep
     if (this.disposed || W < 2 || H < 2) return Promise.resolve(null)
     // The backdrop is soft: the screen's resolution (max. 1.5×) is enough.
     const r = Math.min(1.5, window.devicePixelRatio || 1)
@@ -274,7 +293,7 @@ export class Backdrop {
     g.drawImage(base.canvas, 0, 0)
 
     // Dusk (or moonlight): a tint whose strength depends on the step.
-    const dusk = (this.duskStep / DUSK_STEPS) * 0.6
+    const dusk = (step / DUSK_STEPS) * 0.6
     if (dusk > 0.01) {
       g.scale(r, r)
       g.globalAlpha = dusk
@@ -295,7 +314,7 @@ export class Backdrop {
         img
           .decode()
           .catch(() => undefined)
-          .then(() => resolve(url))
+          .then(() => resolve({ theme, W, H, dusk: step, url }))
       }, 'image/jpeg', 0.92)
     })
   }

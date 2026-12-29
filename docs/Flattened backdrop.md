@@ -59,7 +59,8 @@ Both watermark images are prepared at start-up, and each theme keeps **its own b
 The first composition of a paper is slow (the browser rasterises the huge watermark when the image is encoded: about 0.8 s on the development machine). So it must not happen when the visitor presses the switch:
 
 - After each backdrop is shown, and after 1.2 s of quiet (`requestIdleCallback` when available), the **other theme's** backdrop is composed and kept (`spare`).
-- `prepare(theme)` returns a function that puts the new paper on screen in one go. If the spare is ready for this size, it is used at once. It may be one dusk step behind, which is unnoticeable and corrected right after.
+- `prepare(theme)` returns the image and a function that puts it on screen. If the spare is ready for this size, it is used at once. It may be some dusk steps behind; that is corrected 2 s later, once the change is over (`AFTER_SWITCH_MS`).
+- The paper that is replaced **becomes the spare**: switching back and forth composes and encodes nothing.
 - So the interface can change the paper, the inks and the CSS **in the same instant** (see [[Interface#Day and night]]).
 - Images are encoded as **JPEG** (quality 0.92) instead of PNG: the backdrop is soft and opaque, and JPEG encodes several times faster.
 
