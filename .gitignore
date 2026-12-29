@@ -1,25 +1,25 @@
-# Dependencias (se reinstalan con `npm install`)
+# Dependencies (reinstalled with `npm install`)
 node_modules/
 
-# Lo que genera la compilación y el servidor de desarrollo
+# Build and dev-server output
 dist/
 .vite/
 *.tsbuildinfo
 
-# Texto completo del cuento de Borges: está protegido por derechos de autor y
-# sus herederos suelen reclamarlo. Sirve como referencia local, pero no
-# conviene publicarlo. Si el repositorio es privado y querés versionarlo,
-# borrá esta línea.
+# Full text of Borges' story: it is under copyright and his heirs often
+# enforce it. It is useful as a local reference, but must not be published.
+# If the repository is private and you want to version it, remove this line.
 Cuento.md
 
-# Sistema
+# System
 .DS_Store
 Thumbs.db
 
-# Skills de Claude instaladas desde otros repositorios: son de terceros, con
-# sus propias licencias, y no forman parte del proyecto.
+# Claude skills installed from other repositories: third-party, with their
+# own licences, and not part of the project.
 .claude/skills/
 
-# Obsidian: el tema es de otro autor y el workspace es configuración local.
+# Obsidian: the theme belongs to another author and the workspace is local
+# configuration.
 docs/.obsidian/themes/
 docs/.obsidian/workspace.json

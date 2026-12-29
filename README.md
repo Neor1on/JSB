@@ -148,6 +148,27 @@ docs/              Obsidian vault: architecture and design notes, with diagrams
 
 The [`docs/`](docs/00%20Index.md) folder is an Obsidian vault with notes and Mermaid diagrams on the architecture, the rendering, performance and every design decision. Start at [00 Index](docs/00%20Index.md).
 
+The notes are plain Markdown, so they also read fine on GitHub or in any editor. Obsidian adds the links between notes, the graph view and the rendered diagrams.
+
+### Opening the notes in Obsidian (optional)
+
+1. Install [Obsidian](https://obsidian.md/) (free, for Windows, macOS and Linux).
+2. Clone the repository, if you have not already:
+   ```bash
+   git clone https://github.com/Neor1on/JSB.git
+   ```
+3. In Obsidian, choose **Open folder as vault** and select the **`docs`** folder, not the repository root. That way Obsidian does not index `node_modules/` or the source code.
+4. If Obsidian asks whether to trust the author of the vault, you can accept: the vault has no community plugins, only Obsidian's core plugins.
+5. Open **00 Index** and follow the links. The graph view (`Ctrl/Cmd + G`) shows how the modules relate.
+
+Good to know:
+
+- **Nothing to install**: Mermaid diagrams, callouts and LaTeX formulas are built into Obsidian.
+- **Theme**: the vault's settings point to the *Cupertino* theme, which is not in the repository because it belongs to another author. Without it, Obsidian uses its default theme. To get it, go to *Settings → Appearance → Themes → Manage* and install **Cupertino**.
+- **Your own layout stays local**: `docs/.obsidian/workspace.json` (open tabs, panes) and `docs/.obsidian/themes/` are in `.gitignore`, so your local layout is never committed.
+- **Screenshots** live in `docs/images/` and are shared by the notes and this README.
+- **Links** use Obsidian's `[[Note name#Heading]]` syntax. If you rename a note, do it from Obsidian, so it updates every link that points to it.
+
 ## About the story
 
 This is an independent project, not affiliated with the heirs of Jorge Luis Borges or his publishers. "The Garden of Forking Paths" (1941) is still under copyright, and this repository does **not** contain its text: the summaries and sentences in the app are original paraphrases and reflections. To read the story, look for an edition of *Ficciones*.
