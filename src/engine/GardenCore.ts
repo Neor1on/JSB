@@ -158,6 +158,17 @@ const QUALITY: Quality[] = [
 ]
 
 /**
+ * Resolution on phones and tablets, by quality level. Their screens have 2 or 3
+ * device pixels per CSS px, so the levels above (meant for laptops) would be
+ * stretched up to three times and look blurry. The screen is also small: even at
+ * these values it has about as many pixels as a laptop's. Only with WebGL, where
+ * resolution costs little (thin lines on an empty canvas).
+ */
+const HANDHELD_DPR = [2, 2.5, 3, 3, 3]
+/** Pixel ceiling of the above: keeps large tablets in check. */
+const HANDHELD_MAX_PIXELS = 3.2e6
+
+/**
  * Pure zoom between two framings: there is a world point that stays fixed on
  * screen and the scale advances in logarithmic space, so the perceived speed is
  * constant.
@@ -193,6 +204,8 @@ export class GardenCore {
   private view: ViewInfo = { W: 1, H: 1, s0: 100, insetY: 0 }
   private dpr = 1
   private deviceDpr = 1
+  /** Phone or tablet (the main pointer is a finger). */
+  private handheld = false
 
   private main: Garden
   private ghost: Garden
@@ -302,6 +315,7 @@ export class GardenCore {
       W: number
       H: number
       dpr: number
+      handheld?: boolean
       forceTimer?: boolean
       theme?: Theme
       hold?: boolean
@@ -354,6 +368,7 @@ export class GardenCore {
     this.qLevel = (opts.cores ?? 4) <= 4 ? 0 : 1
     this.motes.setCount(QUALITY[this.qLevel].motes)
 
+    this.handheld = opts.handheld ?? false
     this.resize(opts.W, opts.H, opts.dpr)
     this.reset()
     if (opts.hold) this.startAt = Infinity // until `begin`
@@ -779,10 +794,20 @@ export class GardenCore {
     this.dirty = true
   }
 
+  /** Pixels per CSS px at the current quality level. */
+  private resolution() {
+    let dpr = QUALITY[this.qLevel].dpr
+    if (this.handheld && this.gl) {
+      const ceiling = Math.sqrt(HANDHELD_MAX_PIXELS / (this.view.W * this.view.H))
+      dpr = Math.max(dpr, Math.min(HANDHELD_DPR[this.qLevel], ceiling))
+    }
+    return Math.min(this.deviceDpr, dpr)
+  }
+
   /** Sets the pixel size of each canvas (reassigning clears it: only if it changed). */
   private applySizes() {
     const { W, H } = this.view
-    this.dpr = Math.min(this.deviceDpr, QUALITY[this.qLevel].dpr)
+    this.dpr = this.resolution()
     const fit = (c: AnyCanvas, w: number, h: number) => {
       const pw = Math.max(1, Math.round(w))
       const ph = Math.max(1, Math.round(h))

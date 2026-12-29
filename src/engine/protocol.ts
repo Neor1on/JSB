@@ -47,6 +47,8 @@ export interface EngineOpts {
   W: number
   H: number
   dpr: number
+  /** Phone or tablet: drawn at a higher resolution (see `HANDHELD_DPR`). */
+  handheld?: boolean
   forceTimer?: boolean
   /** Waits for `begin` before drifting (the page's opening is still playing). */
   hold?: boolean

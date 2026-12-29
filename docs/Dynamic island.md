@@ -12,7 +12,7 @@ File: `src/components/Island.tsx`. It imitates **how** Apple's dynamic island wo
 stateDiagram-v2
   [*] --> Pill
   Pill --> Menu: mouse over / tap
-  Menu --> Pill: mouse out (260 ms) / Esc / click outside
+  Menu --> Pill: mouse out (260 ms) / close (touch) / Esc / click outside
   Menu --> Reader: pick a section
   Reader --> Menu: back arrow
   Reader --> Pill: close / Esc / click outside
@@ -22,6 +22,9 @@ stateDiagram-v2
 - **Pill**: the logo (the 1709 labyrinth), the section icons and the amber dot that pulses while the drift moves. On narrow phones (under 460 px), only the logo and the dot.
 - **Menu**: the header (logo, title, level and the **day / night switch**), sections, "Random path", the name search, speed, **language** (Español / English) and controls (pause, sound, back to the present).
 - **Reader**: the chosen section, with its own scrolling.
+
+> [!note] Closing by touch
+> On a phone the menu covers almost the whole screen, so there is hardly any outside to tap. On touch devices (`hover: none`) the header has a close button (44 px), and the header stays fixed while the menu scrolls. With a mouse it is not shown: leaving the menu already closes it.
 
 > [!note] It does not close while typing
 > If the focus is in the search box, moving the mouse away does not close the island.

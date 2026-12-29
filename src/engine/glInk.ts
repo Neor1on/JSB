@@ -30,9 +30,15 @@ const STRIDE = 9
 const CSTRIDE = 14
 /** Maximum segments of a curve (those of the longest). */
 const MAX_STEPS = 32
-/** Segments by on-screen length: one every ~14 px, between 2 and 32. */
-function stepsFor(len: number) {
-  return Math.max(2, Math.min(MAX_STEPS, Math.ceil(len / 14)))
+/**
+ * Segments by on-screen length: one every ~5 px, between 2 and 32. The paths
+ * bend sharply near the node, so longer ones show their corners. More segments
+ * add no vertices (each curve always runs all of them; the spare ones fold). On
+ * sharper screens they are shorter still: the error grows with the square of
+ * the length, hence the root.
+ */
+function stepsFor(len: number, dpr: number) {
+  return Math.max(2, Math.min(MAX_STEPS, Math.ceil((len * Math.sqrt(Math.max(1, dpr))) / 5)))
 }
 
 /** A growable buffer of floats. */
@@ -181,7 +187,7 @@ export class InkBatch {
       d[o + 10] = g
       d[o + 11] = b
       d[o + 12] = alpha
-      d[o + 13] = stepsFor(len)
+      d[o + 13] = stepsFor(len, this.dpr)
     }
     // Outlines of circles and ellipses (the ring on the nodes of the marked path).
     const e = this.ellipses

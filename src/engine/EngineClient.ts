@@ -85,6 +85,7 @@ export function createEngine(
     W: rect.width,
     H: rect.height,
     dpr: window.devicePixelRatio || 1,
+    handheld: window.matchMedia('(pointer: coarse)').matches,
     // Development only: `?timer` in the URL makes the engine independent of
     // requestAnimationFrame (useful for testing with the tab hidden).
     forceTimer: import.meta.env.DEV && new URLSearchParams(location.search).has('timer'),

@@ -33,7 +33,7 @@ $$B(t) = (1-t)^3P_0 + 3(1-t)^2tP_1 + 3(1-t)t^2P_2 + t^3P_3$$
 
 The normal comes from the derivative $B'(t)$, and the vertex is pushed half a width (plus the antialiasing) to one side or the other. The fragment shader only looks at the distance to the centre of the ribbon.
 
-- **Segments by length**: one every ~14 screen px, between 2 and 32. The CPU measures the length over the control polygon (three square roots per curve).
+- **Segments by length**: one every ~5 screen px (shorter on sharper screens), between 2 and 32. It used to be ~14, and the arcs showed corners where they bend near the node; since the vertex count per curve is fixed, more segments cost no extra vertices. The CPU measures the length over the control polygon (three square roots per curve).
 - **A single call** for all the curves: they are drawn with 66 vertices (32 segments); on a curve with few segments, the spare vertices all sit at t = 1. They are zero-area triangles that the GPU discards without painting anything. That keeps the **drawing order**: the red path stays above the grey lines.
 - Each curve's ends are flat. The segments of a path share point and tangent, so the ribbon continues without a seam.
 

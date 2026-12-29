@@ -23,6 +23,18 @@ On every frame the engine measures two things, with an exponential moving averag
 
 It starts at level **0** if the machine has 4 cores or fewer, and at **1** if it has more. It climbs only when there is room to spare.
 
+## Phones and tablets
+
+Their screens have 2 or 3 device pixels per CSS px, so the table's dpr values, meant for laptops, were stretched up to three times and the arcs looked blurry. With a finger as the main pointer (`(pointer: coarse)`) and WebGL, the resolution comes from `HANDHELD_DPR` instead; everything else in each level stays the same.
+
+| Level | 0 | 1 | 2 – 4 |
+|---|---|---|---|
+| max dpr | 2 | 2.5 | 3 |
+
+- It never exceeds the screen's own dpr, nor 3.2 million pixels (`HANDHELD_MAX_PIXELS`), which keeps large tablets in check.
+- The floor is 2 even at level 0: a phone in battery-saver mode runs at 30 fps, which the rules below read as slow, and it would otherwise stay blurry for good.
+- Curves get more segments on sharper screens (`stepsFor` in `glInk.ts`), so their corners stay invisible. See [[WebGL drawing]].
+
 ## Rules
 
 ```mermaid

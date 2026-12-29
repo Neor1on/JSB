@@ -233,6 +233,10 @@ export function Island({
                   <SunIcon className="theme-sun" />
                   <MoonIcon className="theme-moon" />
                 </button>
+                {/* Touch only: with a mouse, leaving the menu already closes it. */}
+                <button type="button" className="icon-btn menu-close" onClick={collapse} aria-label={t.island.close}>
+                  <CloseIcon />
+                </button>
               </div>
               <ul className="menu-grid" aria-label={t.island.sections}>
                 {sections.map((s) => {
