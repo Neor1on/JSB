@@ -59,6 +59,7 @@ flowchart TB
 | `src/App.tsx` | main | Interface state, language, keyboard shortcuts, echoes, the journey state. See [[Interface]]. |
 | `src/components/Island.tsx` | main | Dynamic-island menu. See [[Dynamic island]]. |
 | `src/components/JourneyCard.tsx` | main | The card of a name's journey. See [[Journey of a name]]. |
+| `src/components/LifeBraid.tsx` | main | The plan of two lives on the card. See [[Journey of a name#The braid]]. |
 | `src/components/GardenCanvas.tsx` | main | Creates the three canvases and the engine. |
 | `src/engine/EngineClient.ts` | main | Picks Worker or local fallback; translates mouse and wheel into commands. See [[Worker and protocol]]. |
 | `src/engine/protocol.ts` | both | Message types. |
@@ -71,6 +72,7 @@ flowchart TB
 | `src/lifeTexts.ts` | worker | Sentences of the decisions by life stage (es / en). See [[Life text bank]]. |
 | `src/lifeDecisions.ts` | both | Dilemmas of a name's journey, the common garden, name validation. See [[Journey of a name]]. |
 | `src/components/LogicPanel.tsx` | main | Live evaluation of formulas. See [[Logic section]]. |
+| `src/engine/meeting.ts` | worker | The other life beside each decision, and where they meet. See [[Journey of a name#The other life beside]]. |
 | `src/engine/motes.ts` | worker | Fireflies. |
 | `src/engine/random.ts` | both | Deterministic randomness (`hash32`, `rng`, `smoothstep`). |
 | `src/engine/soundscape.ts` | main | Sound. See [[Soundscape]]. |

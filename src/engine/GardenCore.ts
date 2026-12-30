@@ -1,8 +1,9 @@
 import type { OpeningLine } from '../loader'
-import { cacheSize, getFan } from './fan'
+import { cacheSize, childSeedOf, getFan } from './fan'
 import { Garden, copyFrame, type FanRef, type Frame, type ViewInfo } from './Garden'
+import { APART_T, MEETING_CENTRE, MEETING_S, MEETING_ZOOM, drawMeeting } from './meeting'
 import { Motes } from './motes'
-import { PALETTES, type Palette, type Theme } from './palette'
+import { PALETTES, counterpart, inksOf, type Palette, type Theme } from './palette'
 import {
   GardenRenderer,
   makeCanvas,
@@ -17,15 +18,17 @@ import {
   checkName,
   dilemmaFor,
   dilemmaOf,
+  meetingsOf,
   nameKey,
   optionBranches,
   optionCount,
   pickFor,
   type JourneyStep,
+  type Meeting,
 } from '../lifeDecisions'
 import { lifeFragment } from '../lifeTexts'
 import type { LifeError } from '../strings'
-import { GLStage, InkBatch, drawTexts, webglWorks, type TextOp } from './glInk'
+import { GLStage, InkBatch, drawTexts, webglWorks, type Sweep, type TextOp } from './glInk'
 
 /**
  * The core of the garden: camera, drift, re-anchoring, adaptive quality and
@@ -73,15 +76,31 @@ export interface LifeInfo {
 export type SearchResult =
   | {
       ok: true
-      life: LifeInfo
+      /** The marked lives (red and blue) and the one to follow. */
+      lives: [LifeInfo | null, LifeInfo | null]
+      active: LifeSlot
       /** First step where the two lives take different branches (null: there are not two, or they agree everywhere). */
       split: number | null
+      /** The decisions where they meet again after parting. */
+      meetings: Meeting[]
       /** The present is too far away: go back first (with a fade) and then call `trailGo`. */
       far: boolean
       /** The step worth going to. */
       goTo: number
     }
   | { ok: false; reason: LifeError }
+
+/** A day / night change in step with the circle the page draws (runReveal in ThemeFx.tsx). */
+export interface ThemeSweep {
+  theme: Theme
+  /** Centre of the circle and radius that covers the screen, in px. */
+  x: number
+  y: number
+  R: number
+  /** Start, in ms since the epoch (page and Worker have different clocks), and duration. */
+  start: number
+  ms: number
+}
 
 /** Events the core emits towards the interface. */
 export type CoreEvent =
@@ -103,6 +122,8 @@ export interface CoreCanvases {
   motes: AnyCanvas
 }
 
+/** Rough width of a label's letter (px), to find its middle without measuring it. */
+const LABEL_CHAR_PX = 6
 const MAIN_SEED = 0x1941
 const GHOST_SEED = 0x2b0d
 /** Parallax of the background garden relative to the main one. */
@@ -218,7 +239,7 @@ export class GardenCore {
    * capsules and curves) and the text and fireflies go on the 2D layer on top.
    * If null, Canvas 2D is used (fallback).
    */
-  private gl: { stage: GLStage; main: InkBatch; ghost: InkBatch } | null = null
+  private gl: { stage: GLStage; main: InkBatch; ghost: InkBatch; meeting: InkBatch } | null = null
   /** Transform taking the ghost batch to the screen (scale, tx, ty). */
   private ghostXform: [number, number, number] = [1, 0, 0]
   /** Transform taking the built geometry to the current camera. */
@@ -226,15 +247,33 @@ export class GardenCore {
   private framesSinceBuild = 0
   /** The two marked lives (red and blue) and their computed routes. */
   private lives: [Life | null, Life | null] = [null, null]
+  /** The other person a "what if?" of the first one took the place of. */
+  private displaced: Life | null = null
   /** Language of the texts drawn in the garden. */
   private lang: Lang
   /** Day or night: the inks of both gardens, the lives and the fireflies. */
   private palette: Palette
   private lifePaths: [number[] | null, number[] | null] = [null, null]
+  private journeys: [JourneyStep[] | null, JourneyStep[] | null] = [null, null]
+  /** Where the two lives part and the decisions where they meet again. */
+  private split: number | null = null
+  private meetings: Meeting[] = []
+  /**
+   * The other life beside the decision on screen: whether they meet there,
+   * the decision (re-expressed on every root
+   * change), and its progress (0…1). It starts once the trip arrives.
+   */
+  private meeting: { step: number; slot: LifeSlot; meets: boolean; ref: FanRef; t: number } | null = null
+  private meetingDirty = false
+  private lastMeetingCam: Frame | null = null
+  /** Reduced motion: the meeting appears already complete. */
+  private still = false
   /** The life the card follows (and the `trail` status). */
   private activeLife: LifeSlot = 0
   /** Height (px) covered by the card at the bottom: a step's framing avoids it. */
   private occludeBottom = 0
+  /** The same at the left, when the card is a column on that side. */
+  private occludeLeft = 0
   /** Guided tour along a path: the drift waits for the next step. */
   private guided = false
   private pendingFans = false
@@ -245,6 +284,8 @@ export class GardenCore {
   /** Texts of the main garden's last drawing (WebGL mode). */
   private texts: TextOp[] = []
   private overlayDirty = true
+  /** The day / night change in progress. */
+  private sweep: ThemeSweep | null = null
   /** Whether the ghost has a snapshot drawn. */
   private ghostReady = false
 
@@ -342,7 +383,7 @@ export class GardenCore {
       const stage = new GLStage(glctx)
       const mainInk = new InkBatch()
       const ghostInk = new InkBatch()
-      this.gl = { stage, main: mainInk, ghost: ghostInk }
+      this.gl = { stage, main: mainInk, ghost: ghostInk, meeting: new InkBatch() }
       this.ctx = { ghost: null, main: null, motes: ctx2d(canvases.motes) }
       // The renderer talks to the batch as to an ordinary 2D context.
       this.renderer = new GardenRenderer(mainInk as unknown as Ctx2D, this.palette.main)
@@ -362,6 +403,7 @@ export class GardenCore {
     this.main = new Garden(MAIN_SEED, this.view)
     this.ghost = new Garden(GHOST_SEED, this.view)
     this.autoEnabled = opts.autoEnabled ?? true
+    this.still = !this.autoEnabled
 
     // A prudent starting point: machines with few cores start lighter. Start at
     // the lightest level (or the next, with more than 4 cores) and climb only if there is room.
@@ -403,6 +445,7 @@ export class GardenCore {
     this.autoActive = false
     this.target = null
     this.travel = null
+    this.dropMeeting()
     this.manualUntil = 0
     this.startAt = performance.now() + START_DELAY_MS
     this.dirty = true
@@ -442,6 +485,7 @@ export class GardenCore {
     const check = checkName(text)
     if (!check.ok) return check
     this.lives = [{ name: check.name, key: nameKey(check.name), overrides: new Map() }, null]
+    this.displaced = null
     return this.markLife(0, 1)
   }
 
@@ -450,20 +494,34 @@ export class GardenCore {
     const check = checkName(text)
     if (!check.ok) return check
     if (!this.lives[0]) return { ok: false, reason: 'noName' }
+    if (nameKey(check.name) === this.lives[0].key) return { ok: false, reason: 'sameName' }
     this.lives[1] = { name: check.name, key: nameKey(check.name), overrides: new Map() }
+    this.displaced = null
     return this.markLife(1, null)
   }
 
   /**
    * "What if they had chosen otherwise?": at step `step` of life `from`, the
    * person takes option `option`; from there on they keep choosing alone. The
-   * new life goes in blue and the original stays marked.
+   * new life goes in blue and the original stays marked. If that option is what
+   * they would have chosen anyway, it is not another life: with nothing left
+   * chosen differently, the original one comes back.
    */
   whatIf(from: LifeSlot, step: number, option: number): SearchResult {
     const base = this.lives[from]
     if (!base) return { ok: false, reason: 'noTrail' }
     const overrides = new Map([...base.overrides].filter(([k]) => k < step))
-    overrides.set(step, option)
+    const { stage, dilemma } = this.journeys[from]![step - 1]
+    if (pickFor(base.key, stage, dilemma) !== option) overrides.set(step, option)
+    const [first, second] = this.lives
+    if (base.key === first!.key) {
+      if (overrides.size === 0) {
+        this.lives[1] = this.displaced
+        this.displaced = null
+        return this.markLife(0, step)
+      }
+      if (second && second.key !== base.key) this.displaced = second
+    }
     this.lives[1] = { name: base.name, key: base.key, overrides }
     return this.markLife(1, step)
   }
@@ -527,8 +585,43 @@ export class GardenCore {
    */
   setTheme(theme: Theme): Promise<void> {
     const drawn = new Promise<void>((resolve) => this.frameWaiters.push({ frames: 2, resolve }))
+    this.sweep = null
+    this.applyInk(theme)
+    return drawn
+  }
+
+  /**
+   * Changes the ink along with the day / night circle. While it lasts nothing is
+   * rebuilt: the GPU turns each colour into its counterpart on one side of the
+   * edge. The palette changes once the circle ends.
+   */
+  sweepTheme(sweep: ThemeSweep) {
+    if (PALETTES[sweep.theme] !== this.palette) this.sweep = sweep
+  }
+
+  /** Follows the circle: its radius now, or the new palette when it is over. */
+  private updateSweep(now: number): Omit<Sweep, 'from' | 'to' | 'alpha'> | null {
+    const s = this.sweep
+    if (!s) return null
+    const t = (performance.timeOrigin + now - s.start) / s.ms
+    // Without WebGL there is one ink at a time: it changes halfway.
+    if (t >= (this.gl ? 1 : 0.5)) {
+      this.sweep = null
+      this.applyInk(s.theme)
+      return null
+    }
+    if (!this.gl) return null
+    this.glDirty = true
+    this.overlayDirty = true
+    // Daylight is always inside the circle: it grows by day and shrinks by night.
+    const dawn = s.theme === 'day'
+    const k = easeInOut(Math.max(0, t))
+    return { x: s.x, y: s.y, r: s.R * (dawn ? k : 1 - k), inside: dawn }
+  }
+
+  private applyInk(theme: Theme) {
     const p = PALETTES[theme]
-    if (!p || p === this.palette) return drawn
+    if (!p || p === this.palette) return
     this.palette = p
     this.renderer.setStyle(p.main)
     this.ghostRenderer.setStyle(p.ghost)
@@ -540,7 +633,6 @@ export class GardenCore {
     this.dirty = true
     this.glDirty = true
     this.overlayDirty = true
-    return drawn
   }
 
   private applyLang() {
@@ -551,13 +643,16 @@ export class GardenCore {
   }
 
   /** How much the interface covers at the bottom (the journey card), in px. */
-  setOcclusion(bottom: number) {
+  setOcclusion(bottom: number, left = 0) {
+    this.occludeLeft = Math.max(0, Math.min(left, this.view.W * 0.5))
     this.occludeBottom = Math.max(0, Math.min(bottom, this.view.H * 0.7))
   }
 
   /** Clears the blue life (another name or an alternative). */
   clearSecond() {
     this.lives[1] = null
+    this.displaced = null
+    this.dropMeeting()
     this.activeLife = 0
     this.refreshTrails()
   }
@@ -578,9 +673,37 @@ export class GardenCore {
     // Frame the decision in the part of the screen the card does not cover, with
     // the branch taken (and its label) near the centre of that area.
     const frame = this.main.framing(ref)
-    const p = getFan(ref.seed).paths[addr[step - 1]]
-    const { H } = this.view
+    // Once they part, the other life goes beside: leave room for it.
+    this.meeting = this.companionAt(step, slot, ref)
+    this.meetingDirty = true
+    const { W, H } = this.view
     const top = 64
+    if (this.occludeLeft > 0) {
+      // Card at the side: the whole decision fits in what is left, centred.
+      const [before, after] = this.meeting ? [0.84, 1.16] : [0.14, 1.2]
+      const free = W - this.occludeLeft - 28
+      const edge = this.occludeLeft + 14
+      // The node stays near the middle: farther right, the centre of the screen
+      // would belong to the previous decision (see `Garden.outsideRoot`).
+      const reach = 0.09
+      const S = Math.min(
+        this.view.s0,
+        free / (before + after),
+        (H - top - 44) / 1.08,
+        this.meeting ? Math.max(120, (W / 2 - edge) / (before - 0.08 - reach)) : Infinity,
+      )
+      const x = Math.min(W / 2 + reach * S, edge + (free - (before + after) * S) / 2 + before * S)
+      frame.s = S / ref.scale
+      frame.cx = ref.x - (x - W / 2) / frame.s
+      frame.cy = ref.y - (top + (H - top - 44) / 2 - H / 2) / frame.s
+      this.startTravel(frame, false)
+      return true
+    }
+    if (this.meeting) {
+      frame.s *= MEETING_ZOOM
+      frame.cx = ref.x + MEETING_CENTRE * ref.scale
+    }
+    const p = getFan(ref.seed).paths[addr[step - 1]]
     const visible = Math.max(H * 0.3, H - this.occludeBottom - top)
     const target = top + visible * 0.45
     const wy = ref.y + ((p.y + p.y1) / 2) * ref.scale * 0.65
@@ -592,6 +715,8 @@ export class GardenCore {
   /** Clears the marked paths and lets the drift carry on. */
   clearTrail() {
     this.lives = [null, null]
+    this.displaced = null
+    this.dropMeeting()
     this.activeLife = 0
     this.refreshTrails()
     if (this.guided) {
@@ -636,8 +761,9 @@ export class GardenCore {
       }
       const w = this.walkLife(life)
       this.lifePaths[slot] = w.path
+      this.journeys[slot] = w.journey
       trails.push({
-        label: quoted(life.overrides.size > 0 ? `${life.name}, ${OTHER_LIFE[this.lang]}` : life.name, this.lang),
+        label: this.labelOf(life),
         color: slot === 0 ? this.palette.rubric : this.palette.ironGall,
         steps: w.steps,
         dest: w.dest,
@@ -646,34 +772,131 @@ export class GardenCore {
       for (const [seed, o] of w.options) options.set(seed, o)
     })
     this.renderer.setTrails(trails, options)
+    this.findMeetings()
+    this.meetingDirty = true
     this.dirty = true
     this.lastStatus = '' // re-emit the status: the current decision may belong to the path
+  }
+
+  /** Where the two lives part, and where they meet again. */
+  private findMeetings() {
+    const [a, b] = this.lives
+    this.split = null
+    this.meetings = []
+    if (!a || !b) return
+    const [pa, pb] = this.lifePaths
+    const i = pa!.findIndex((branch, k) => branch !== pb![k])
+    this.split = i < 0 ? null : i + 1
+    this.meetings = meetingsOf(
+      { key: a.key, journey: this.journeys[0]! },
+      { key: b.key, journey: this.journeys[1]! },
+      this.split,
+    )
+  }
+
+  /** The other person's life beside decision `step` of life `slot`, once they have parted. */
+  private companionAt(step: number, slot: LifeSlot, ref: FanRef): typeof this.meeting {
+    const other = this.lives[slot === 0 ? 1 : 0]
+    const life = this.lives[slot]
+    if (!life || !other || life.key === other.key || this.split === null || step <= this.split) return null
+    // They meet at the decision of one of the two; seen from the other's, they are apart.
+    const meets = this.meetings.some((m) => m.step === step && m.host === slot)
+    return { step, slot, meets, ref, t: 0 }
+  }
+
+  private dropMeeting() {
+    this.meeting = null
+    this.meetingDirty = true
+  }
+
+  /** Advances the meeting and, if it or the camera moved, redraws its few curves. */
+  private updateMeeting(dt: number) {
+    const m = this.meeting
+    const end = m?.meets ? 1 : APART_T
+    if (m && !this.travel && m.t < end) {
+      m.t = this.still ? end : Math.min(end, m.t + dt / MEETING_S)
+      this.meetingDirty = true
+    }
+    if (m && this.changed(this.main.cam, this.lastMeetingCam)) this.meetingDirty = true
+    if (!this.meetingDirty) return
+    this.meetingDirty = false
+    this.lastMeetingCam = copyFrame(this.main.cam)
+    if (this.gl) {
+      this.gl.meeting.reset()
+      this.gl.meeting.setTransform(this.dpr)
+      if (m) this.drawMeeting(this.gl.meeting as unknown as Ctx2D, m)
+      this.gl.stage.upload('meeting', this.gl.meeting)
+      this.glDirty = true
+      this.overlayDirty = true
+    } else this.dirty = true // Canvas 2D: drawn together with the garden
+  }
+
+  private drawMeeting(c: Ctx2D, m: NonNullable<typeof this.meeting>) {
+    const { step, slot } = m
+    const guest = slot === 0 ? 1 : 0
+    const life = this.lives[guest]
+    const mine = this.lifePaths[slot]
+    const theirs = this.lifePaths[guest]
+    if (!life || !mine || !theirs) return
+    let seed = this.presentRef.seed
+    for (let i = 0; i < step - 2; i++) seed = childSeedOf(seed, theirs[i])
+    const cam = this.main.cam
+    const journey = this.journeys[guest]!
+    const chose = (s: JourneyStep) => dilemmaOf(s.stage, s.dilemma, this.lang).options[s.chosen]
+    drawMeeting(
+      c,
+      {
+        host: getFan(m.ref.seed),
+        index: mine[step - 1],
+        guest: getFan(seed),
+        guestIndex: theirs[step - 2],
+        own: getFan(childSeedOf(seed, theirs[step - 2])),
+        ownIndex: theirs[step - 1],
+        ox: (m.ref.x - cam.cx) * cam.s + this.view.W / 2,
+        oy: (m.ref.y - cam.cy) * cam.s + this.view.H / 2,
+        S: m.ref.scale * cam.s,
+        t: m.t,
+        meets: m.meets,
+        label: this.labelOf(life),
+        before: chose(journey[step - 2]),
+        now: chose(journey[step - 1]),
+        both: BOTH[this.lang],
+        minX: this.occludeLeft,
+        sepia: this.palette.ghost.near,
+        ink: guest === 0 ? this.palette.rubric : this.palette.ironGall,
+        halo: this.palette.main.halo,
+      },
+      this.view.W,
+    )
+  }
+
+  /** The name as written in the garden. */
+  private labelOf(life: Life) {
+    return quoted(life.overrides.size > 0 ? `${life.name}, ${OTHER_LIFE[this.lang]}` : life.name, this.lang)
+  }
+
+  /** A marked life, for the card. */
+  private infoOf(slot: LifeSlot): LifeInfo | null {
+    const life = this.lives[slot]
+    if (!life) return null
+    return {
+      slot,
+      name: life.name,
+      altFrom: life.overrides.size > 0 ? Math.min(...life.overrides.keys()) : null,
+      journey: this.journeys[slot]!,
+      address: this.lifePaths[slot]!.map((b) => b + 1),
+    }
   }
 
   /** Marks a life, makes it active and travels to the given step (or to where it parts from the other). */
   private markLife(slot: LifeSlot, goTo: number | null): SearchResult {
     this.refreshTrails()
-    const life = this.lives[slot]!
-    const w = this.walkLife(life)
-    const other = this.lifePaths[slot === 0 ? 1 : 0]
-    let split: number | null = null
-    if (other) {
-      const i = w.path.findIndex((b, k) => b !== other[k])
-      split = i < 0 ? null : i + 1
-    }
+    const { split, meetings } = this
     const step = goTo ?? split ?? 1
     this.activeLife = slot
-    const altFrom = life.overrides.size > 0 ? Math.min(...life.overrides.keys()) : null
-    const info: LifeInfo = {
-      slot,
-      name: life.name,
-      altFrom,
-      journey: w.journey,
-      address: w.path.map((b) => b + 1),
-    }
     const far = Math.abs(this.main.level) > MAX_TRAVEL_LEVELS
     if (!far) this.trailGo(step, slot)
-    return { ok: true, life: info, split, far, goTo: step }
+    return { ok: true, lives: [this.infoOf(0), this.infoOf(1)], active: slot, split, meetings, far, goTo: step }
   }
 
   setAuto(on: boolean) {
@@ -930,6 +1153,7 @@ export class GardenCore {
     // them), they are redrawn in this same frame.
     this.adaptQuality(realMs, this.lastWorkMs, dt)
     const work0 = performance.now()
+    const circle = this.updateSweep(now)
 
     const manual = this.pointers.size > 0 || now < this.manualUntil
     let k: number
@@ -974,6 +1198,8 @@ export class GardenCore {
         this.travel.B = f(this.travel.B)
       }
       if (this.target) this.target = r(this.target)
+      if (this.meeting) this.meeting.ref = r(this.meeting.ref)
+      if (this.lastMeetingCam) this.lastMeetingCam = f(this.lastMeetingCam)
     })
     if (reanchored) this.dirty = true
     this.prevCam = copyFrame(this.main.cam)
@@ -990,6 +1216,7 @@ export class GardenCore {
     }
 
     this.updateGhost(dt, ratio, dx, dy, q)
+    this.updateMeeting(dt)
     this.framesSinceBuild++
     this.statFrames++
     let built = false
@@ -1001,6 +1228,13 @@ export class GardenCore {
       this.mainXform = [1, 0, 0]
       if (this.gl) this.gl.main.reset()
       this.renderer.render({ W: this.view.W, H: this.view.H, dpr: this.dpr }, this.main.drawBase(), q)
+      if (!this.gl && this.meeting) {
+        // Beneath what is already drawn, as on the GPU.
+        const c = this.ctx.main!
+        c.globalCompositeOperation = 'destination-over'
+        this.drawMeeting(c, this.meeting)
+        c.globalCompositeOperation = 'source-over'
+      }
       this.lastDrawn = copyFrame(this.main.cam)
       this.dirty = false
       // Fans that did not fit in the budget are added in the next build.
@@ -1012,7 +1246,7 @@ export class GardenCore {
         this.overlayDirty = true
       }
     }
-    if (this.gl) this.composeGL(q, time)
+    if (this.gl) this.composeGL(q, time, circle)
     else {
       if (q.motes > 0) this.motes.render(this.dpr, time)
       this.setLayers(q.ghostInterval > 0, q.motes > 0)
@@ -1054,13 +1288,17 @@ export class GardenCore {
    * WebGL mode: draws on the GPU the ghost (slid) and the main garden, and on
    * the 2D layer on top the fireflies and labels. Only redraws what changed.
    */
-  private composeGL(q: Quality, time: number) {
+  private composeGL(q: Quality, time: number, circle: ReturnType<typeof this.updateSweep>) {
     const gl = this.gl!
     const { W, H } = this.view
+    const next = circle && PALETTES[this.sweep!.theme]
+    const sweepOf = (layer: 'main' | 'ghost', alpha: number): Sweep | undefined =>
+      circle && next ? { ...circle, from: inksOf(this.palette, layer), to: inksOf(next, layer), alpha } : undefined
     if (this.glDirty) {
       gl.stage.clear(this.canvases.main.width, this.canvases.main.height)
-      if (q.ghostInterval > 0 && this.ghostReady) gl.stage.draw('ghost', W, H, this.ghostXform, 1.8, this.palette.ghostAlpha)
-      gl.stage.draw('main', W, H, this.mainXform, 1 / this.dpr, 1)
+      if (q.ghostInterval > 0 && this.ghostReady) gl.stage.draw('ghost', W, H, this.ghostXform, 1.8, this.palette.ghostAlpha, sweepOf('ghost', next?.ghostAlpha ?? 1))
+      if (this.meeting) gl.stage.draw('meeting', W, H, [1, 0, 0], 1 / this.dpr, 1, sweepOf('main', 1))
+      gl.stage.draw('main', W, H, this.mainXform, 1 / this.dpr, 1, sweepOf('main', 1))
       this.glDirty = false
     }
     // 2D layer: fireflies (always moving) and labels (they change with the drawing).
@@ -1072,8 +1310,23 @@ export class GardenCore {
       if (q.motes > 0) this.motes.draw(time)
       // Labels follow the slid geometry.
       const [k, tx, ty] = this.mainXform
+      // During a day / night change each one takes the ink of its side of the
+      // edge (by its middle: they are short, and the edge crosses them in an instant).
+      const other = next && counterpart(this.palette, next)
+      const ink = (k: number, tx: number, ty: number) =>
+        circle && other
+          ? (color: string, t: TextOp) => {
+              const w = t.text.length * LABEL_CHAR_PX * (t.align === 'center' ? 0 : t.align === 'right' || t.align === 'end' ? -0.5 : 0.5)
+              const d = Math.hypot((t.x + w) * k + tx - circle.x, t.y * k + ty - circle.y)
+              return d < circle.r === circle.inside ? other(color) : color
+            }
+          : undefined
       c.setTransform(this.dpr * k, 0, 0, this.dpr * k, this.dpr * tx, this.dpr * ty)
-      drawTexts(c, this.texts)
+      drawTexts(c, this.texts, ink(k, tx, ty))
+      if (this.meeting) {
+        c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+        drawTexts(c, gl.meeting.texts, ink(1, 0, 0))
+      }
       this.overlayDirty = false
     }
     // The ghost canvas is unused with WebGL: hidden; the 2D layer stays (labels).
@@ -1283,6 +1536,8 @@ export class GardenCore {
   }
 }
 
+/** Written under the branch where two lives meet. */
+const BOTH: Record<Lang, string> = { es: 'los dos elegirían esto', en: 'both would choose this' }
 const OTHER_LIFE: Record<Lang, string> = { es: 'otra vida', en: 'another life' }
 
 /** A name between the quotation marks of each language. */

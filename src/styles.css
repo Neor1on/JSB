@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme='day'] {
   --paper: #f2ece0;
   --paper-light: #f8f4ea;
   --paper-warm: #e8dcc6;
@@ -90,6 +91,47 @@
   background-size: 100% 100%;
   background-repeat: no-repeat;
   will-change: transform;
+}
+
+/* The journey card by day, over the real one, cut by an arc that follows the
+   circle (cutCard in ThemeFx.tsx). A still copy: nothing in it moves or reacts. */
+.theme-ui {
+  position: fixed;
+  z-index: 25;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--ink);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.theme-ui > div {
+  position: absolute;
+  will-change: transform;
+}
+
+.theme-ui * {
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+.theme-ui * {
+  animation: none !important;
+}
+
+.readout > [data-theme='day']:not(.hint) {
+  color: var(--ink-soft);
+}
+
+.theme-ui .journey {
+  background: var(--card-ring);
+}
+
+/* The page changes theme at once, without each button fading on its own. */
+.is-retheming *,
+.is-retheming *::before,
+.is-retheming *::after {
+  transition: none !important;
 }
 
 /* The details of the day / night circle (components/ThemeFx.tsx). They wait
@@ -556,14 +598,42 @@ button {
   color: var(--ink);
 }
 
+/* How the two lives are at this decision: a drawing, a few words, a sentence. */
 .journey-relation {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
   margin: 6px 0 0;
-  padding: 5px 9px;
+  padding: 6px 9px;
   border-radius: 10px;
   font-size: 0.88rem;
-  font-style: italic;
+  line-height: 1.3;
+  background: var(--tint);
+}
+
+.journey-relation p {
+  margin: 0;
+}
+
+.journey-relation strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.journey-relation.is-meeting {
   background: var(--iron-wash);
-  color: var(--iron);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--iron) 35%, transparent) inset;
+}
+
+.braid-icon {
+  flex: none;
+  width: 30px;
+  margin-top: 1px;
+}
+
+.braid-icon path {
+  fill: none;
+  stroke-linecap: round;
 }
 
 .journey-question {
@@ -687,17 +757,111 @@ button {
   border-color: var(--life);
 }
 
-/* Where the two lives part: a blue ring around the dot. */
+/* Where another life of the same person parts from the first: a ring. */
 .journey-steps li.is-split {
   box-shadow: 0 0 0 2px var(--card-ring), 0 0 0 3px var(--iron);
 }
 
-.journey-foot {
-  display: flex;
-  align-items: center;
-  margin-top: 8px;
-  padding-top: 7px;
-  border-top: 1px solid var(--rule);
+/* The plan of the two lives (LifeBraid): two threads that run together, part
+   and meet. The buttons lie over the drawing, one per stage. */
+.braid {
+  --n: 6;
+  position: relative;
+  flex: 1;
+  max-width: 300px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  aspect-ratio: calc(var(--n) * 40) / 40;
+}
+
+.braid svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.braid path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.braid-iron {
+  stroke: var(--iron);
+  stroke-width: 4.2;
+}
+
+.braid-rubric {
+  stroke: var(--rubric);
+  stroke-width: 1.8;
+}
+
+.braid-dot-rubric {
+  fill: var(--rubric);
+}
+
+.braid-dot-iron {
+  fill: var(--iron);
+}
+
+.braid-split,
+.braid-meeting {
+  fill: var(--card-ring);
+  stroke: var(--iron);
+  stroke-width: 1.2;
+}
+
+.braid-meeting {
+  stroke: var(--iron);
+  stroke-width: 1.8;
+}
+
+.journey-nav .braid button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+}
+
+.journey-nav .braid button.is-on {
+  background: var(--tint);
+  box-shadow: 0 0 0 1px var(--rule) inset;
+}
+
+/* Add or remove the second life, beside the names. */
+.journey-second {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--iron);
+}
+
+.journey-second:not(:has(.journey-second-sign)),
+.journey-second-text {
+  font-style: italic;
+}
+
+.journey-second {
+  padding: 0 7px;
+}
+
+.journey-second-sign {
+  display: none;
+}
+
+/* While a journey is being read, no loose phrases over the diagram. */
+:root:has(.journey) .echo {
+  display: none;
+}
+
+.journey-second:hover {
+  background: var(--iron-wash);
 }
 
 .journey-link {
@@ -716,6 +880,7 @@ button {
   align-items: center;
   gap: 8px;
   width: 100%;
+  margin-top: 8px;
 }
 
 .journey-cross input {
@@ -1517,6 +1682,110 @@ button {
   }
 }
 
+/* Wide screens are short of height: the card is a narrow column at the left and
+   the decision takes the whole height beside it (query repeated in App.tsx). */
+@media (min-width: 720px) and (min-aspect-ratio: 6/5) {
+  .journey {
+    left: 14px;
+    top: 64px;
+    bottom: 44px;
+    width: clamp(256px, 21vw, 290px);
+    height: fit-content;
+    max-height: calc(100dvh - 108px);
+    margin-block: auto;
+    transform: none;
+    padding: 10px 12px;
+    border-radius: 16px;
+    animation-name: fade-in-card;
+  }
+  .journey-head {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    position: relative;
+    padding-right: 28px;
+  }
+  .journey-lives {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .journey-life {
+    max-width: 100%;
+    padding: 3px 7px 3px 5px;
+    gap: 5px;
+  }
+  .journey-second {
+    padding: 0 4px;
+  }
+  .journey-stage {
+    flex-basis: 100%;
+    margin-left: 7px;
+  }
+  .journey-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .journey-chosen {
+    font-size: 1.16rem;
+    line-height: 1.2;
+  }
+  .journey-alts {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .journey-chip {
+    line-height: 1.35;
+    border-radius: 12px;
+  }
+  .journey-nav {
+    gap: 6px;
+  }
+  .journey-nav > button {
+    padding: 4px 11px;
+  }
+  .journey-nav-text {
+    display: none;
+  }
+  /* Its text is on the card. */
+  .margin-left:has(~ .journey) {
+    display: none;
+  }
+}
+
+/* The arrows stay in view if the text does not fit. */
+@media (min-width: 720px) and (min-aspect-ratio: 6/5) and (max-height: 640px) {
+  .journey {
+    padding-bottom: 0;
+    scrollbar-width: none;
+    background: var(--card-solid);
+  }
+  .journey-nav {
+    position: sticky;
+    bottom: 0;
+    margin-top: 4px;
+    padding: 5px 0 7px;
+    background: var(--card-solid);
+  }
+}
+
+/* A phone lying down: every pixel of height counts. */
+@media (min-width: 720px) and (min-aspect-ratio: 6/5) and (max-height: 480px) {
+  .journey {
+    top: 8px;
+    bottom: 8px;
+    max-height: calc(100dvh - 16px);
+  }
+  .journey-chosen {
+    font-size: 1.05rem;
+  }
+}
+
+@keyframes fade-in-card {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Phones: the card becomes a sheet rising from the bottom, with larger
    buttons; swiping sideways changes decision. */
 @media (max-width: 560px) {
@@ -1551,6 +1820,7 @@ button {
   }
   .journey-chips {
     flex-wrap: nowrap;
+    max-width: 100%;
     overflow-x: auto;
     padding-bottom: 2px;
     scrollbar-width: none;
@@ -1571,8 +1841,27 @@ button {
     width: 36px;
     height: 36px;
   }
-  .journey-link {
-    min-height: 36px;
+  .journey-second {
+    min-width: 30px;
+    height: 36px;
+    padding: 0;
+  }
+  .journey-head {
+    gap: 4px;
+  }
+  .journey-life {
+    gap: 5px;
+    padding: 3px 7px 3px 5px;
+  }
+  .journey-stage {
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+  }
+  .journey-second-text {
+    display: none;
+  }
+  .journey-second-sign {
+    display: inline;
   }
   /* With the sheet open, the bottom readouts would be covered. */
   .journey ~ .readout {

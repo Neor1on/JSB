@@ -22,6 +22,7 @@ export const CORE_METHODS = [
   'setOcclusion',
   'setLang',
   'setTheme',
+  'sweepTheme',
   'settled',
   'openingLine',
   'begin',

@@ -32,7 +32,7 @@ flowchart TD
   F["fan (seed)"] --> D["dilemmaFor(seed, stage)<br/>index of the dilemma: What do they study?"]
   F --> B["optionBranches(seed, n, options)<br/>medicine → branch 4, music → branch 9…"]
   N["name"] --> K["nameKey: no accents or capitals"]
-  K --> P["pickFor(key, stage, dilemma)<br/>FNV-1a(name | Spanish question) mod options"]
+  K --> P["pickFor(key, stage, dilemma)<br/>mix(FNV-1a(name | Spanish question)) mod options"]
   D --> P
   P --> R["branch taken = B[option]"]
   B --> R
@@ -42,6 +42,7 @@ flowchart TD
 Consequences:
 - **Two names that answer the same literally walk the same branch**, and part at the first decision where they answer differently. Example: Ana María and Juan share childhood and part in adolescence (she joins a theatre group; he joins a basketball team).
 - Faced with the **same question**, the same name always answers the same, even if it finds it on another branch (in an alternative life, for example).
+- `pickFor` passes the hash through an integer mixer (`ANSWER_SALT`) before taking the remainder. The last bits of FNV-1a are weak: without it, every name fell into one of four groups that answered all the four-option questions alike. **Changing the salt changes everyone's life.**
 - The options are spread over the central area of the fan, spaced so their labels do not overlap, and the order of the options on the branches also depends on the fan.
 
 ## Two languages
@@ -65,8 +66,65 @@ The engine keeps up to two lives (`lives[0]` red, `lives[1]` blue). A life is a 
 - Each time they change, `refreshTrails()` recomputes both routes from the present and hands the [[Renderer]] the paths (`Trail`, with its colour) and the options of each decision (`TrailOptions`).
 - **Shared branch**: if both lives take the same branch, the blue is drawn underneath, wider, and shows as a fillet on each side of the red.
 - On the card, the option the other life took at the same decision is marked with its colour and its name (or "another life", "original life").
-- The point of the step where they part carries a blue ring.
+- **Going back to the original**: if the option tapped is what the person would have chosen anyway, nothing is forced at that step. With no forced answers left it is not another life: the blue one is removed and the camera stays on that decision of the original. If a *what if* of the first person had taken the place of someone they were crossed with, that person comes back (`displaced`).
+- With two different people, the step dots become [[#The braid]]. With two lives of one person the dots stay, and the step where they part carries a blue ring.
+- Crossing a name with itself (accents and capitals aside) is refused: `sameName`.
 - Errors come back as codes (`LifeError`: `'digits'`, `'short'`, `'noName'`, `'noTrail'`…) and the interface translates them.
+
+## Where two lives meet again
+
+After two lives part they stand at different decisions, so they can no longer share a branch by themselves. They meet where **faced with the same decision, both would choose the same** (`meetingsOf` in `lifeDecisions.ts`):
+
+```mermaid
+flowchart TD
+  S["each step after they part<br/>(two different people)"] --> A{"Would blue answer red's<br/>question as red did?"}
+  A -- yes --> MR["meeting at red's decision"]
+  A -- no --> B{"Would red answer blue's<br/>question as blue did?"}
+  B -- yes --> MB["meeting at blue's decision"]
+  B -- no --> N["separate paths"]
+```
+
+- **Only between different people.** The two lives of a *what if* belong to one person: they part and are not connected again, so they have no approaching fan, no banner of states and no braid.
+- The result is fixed for each pair. Out of 120 pairs of common names, 12 never meet again and most do so once or twice.
+- Ana María and Juan meet again in youth and in maturity.
+
+### The other life beside
+
+`src/engine/meeting.ts`. At **every** decision after the two part, the other life is drawn beside, and reads from left to right like the garden:
+
+```mermaid
+flowchart LR
+  P["its previous decision<br/>(with its name)"] -- "what it chose there" --> M{"Do they meet here?"}
+  M -- yes --> H["the decision on screen<br/>ringed node, same branch:<br/>“both would choose this”"]
+  M -- no --> O["a small decision of its own<br/>with what it chooses"]
+```
+
+- The fan comes forward from the background garden and turns from sepia to that life's ink.
+- It starts from the **previous** decision on purpose. An earlier version drew the other life's decision of the same stage, and its line into the node read as if one person's choice led to the other's question.
+- Up to the step where they part both are already on the same decision, so there is nothing to bring.
+- Between two names, a meeting happens at the decision of one of them. Seen from the other one they are apart, and the card offers to go and see it.
+
+Details:
+- It takes 3 s (`MEETING_S`), half where they stay apart (`APART_T`), and starts when the camera arrives. With reduced motion it appears already complete.
+- It is placed relative to the decision's fan, so it stays attached when panning and zooming, and fades out when too far or too close.
+- The framing leaves room on the left. See [[#Framing and card]].
+- It shows even when the ghost garden is off, at the lowest quality.
+- About forty curves in their own GPU layer, `meeting`, beneath the garden. They are only recorded again while arriving or when the camera moves. In Canvas 2D they are drawn with the garden.
+
+### What the card says
+
+A banner names how the two lives are at each step, with a small drawing made of the braid's threads:
+
+| State | Banner | Sentence |
+|---|---|---|
+| `shared` | Together | the other chooses the same |
+| `split` | Here they part | what the other chooses instead, and where they meet again |
+| `apart` | Separate ways | what the other is deciding |
+| `meeting` | Here they meet | the other comes by another way, but would choose the same |
+
+### The braid
+
+`src/components/LifeBraid.tsx`. A small plan on the card: two threads through the six stages that run together, open where the lives part (small ring) and touch at each meeting (large ring). Tapping a stage goes there; at a meeting, it goes to the life whose decision it is. The arrows do the same.
 
 ## What counts as a name
 
@@ -93,7 +151,12 @@ Writing rules:
 
 ## Framing and card
 
-- `trailGo(step, life)` frames the decision in the part of the screen the card does not cover: the interface measures the card and tells the engine with `setOcclusion(px)`. The branch taken stays near the centre of that area.
+- `trailGo(step, life)` frames the decision in the part of the screen the card does not cover: the interface measures the card and tells the engine with `setOcclusion(bottom, left)`.
+- **Wide screens** (at least 720 px and 6:5): the card is a narrow column at the left, 256 to 290 px, because height is what these screens lack. The **whole decision** fits in the rest, with the other life if there is one. The node stays near the middle of the screen: farther right, the centre would belong to the previous decision and the level would be wrong. The same media query is in `styles.css` and `App.tsx` (`CARD_AT_SIDE`).
+- **Tall screens**: the card goes at the bottom and the branch taken stays near the centre of the area above.
+- A phone lying down uses the column at full height, with the arrows always in view.
+- Adding or removing the second life is done beside the names, without a row of its own.
+- The echoes are hidden while the card is open.
 - While the tour lasts, the drift waits (`guided`). It is released by closing the card or resuming the drift.
 - The left margin shows "Path of Ana María · Youth" while the visible decision belongs to the journey.
 
@@ -105,4 +168,4 @@ Below 560 px wide, the card is a **sheet that slides up from the bottom**, edge 
 - [[Navigation features]]
 - [[Renderer]]: the paths in rubrication red and iron-gall blue
 - [[Life text bank]]: the sentences of the other branches
-- [[Design decisions]] (D-20, D-21, D-22)
+- [[Design decisions]] (D-20, D-21, D-22, D-26, D-27)

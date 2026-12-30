@@ -53,3 +53,22 @@ export const PALETTES: Record<Theme, Palette> = {
     glow: 1.7,
   },
 }
+
+const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number)
+
+/** The inks of a layer as the GPU wants them: far, near, first and second life (0…1). */
+export function inksOf(p: Palette, layer: 'main' | 'ghost'): Float32Array {
+  return new Float32Array([...p[layer].far, ...p[layer].near, ...rgb(p.rubric), ...rgb(p.ironGall)].map((v) => v / 255))
+}
+
+/** The counterpart in `to` of a text colour of `from`: a life's ink, the halo or ordinary ink. */
+export function counterpart(from: Palette, to: Palette): (c: string) => string {
+  return (c) =>
+    c === from.rubric
+      ? to.rubric
+      : c === from.ironGall
+        ? to.ironGall
+        : c === from.main.halo
+          ? to.main.halo
+          : `rgb(${to.main.near.join(', ')})`
+}

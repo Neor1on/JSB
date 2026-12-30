@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { LifeInfo, LifeSlot } from '../engine/GardenCore'
 import { useLang } from '../i18n'
-import { MAX_NAME_LEN, stepText } from '../lifeDecisions'
+import { MAX_NAME_LEN, stepText, type Meeting } from '../lifeDecisions'
 import { STRINGS, type LifeError } from '../strings'
+import { LifeBraid, LifeStateIcon, kindAt } from './LifeBraid'
 
 export interface JourneyState {
   lives: [LifeInfo | null, LifeInfo | null]
@@ -12,6 +13,8 @@ export interface JourneyState {
   step: number
   /** First step where the two lives part (null: there is only one, or they agree everywhere). */
   split: number | null
+  /** The decisions where they meet again after parting. */
+  meetings: Meeting[]
 }
 
 interface Props {
@@ -36,7 +39,7 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
   const lang = useLang()
   const t = STRINGS[lang].journey
   const errors = STRINGS[lang].errors
-  const { lives, active, step, split } = state
+  const { lives, active, step, split, meetings } = state
   const life = lives[active]!
   const other = lives[active === 0 ? 1 : 0]
   const st = stepText(life.journey[step - 1], lang)
@@ -79,15 +82,29 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
     if (next >= 1 && next <= total) onGo(next)
   }
 
+  // Connections are between different people: two lives of one person ("what
+  // if?") only part.
+  const samePerson = other?.name === life.name
+
+  // How the two lives are at this step: in a few words and in a sentence.
   const relation = (() => {
-    const second = lives[1]
-    if (!second) return null
-    const first = lives[0]!
-    if (second.altFrom !== null) return t.altRelation(second.name, stageOf(first, second.altFrom))
-    if (split === null) return t.sameEverywhere(first.name, second.name)
-    const where = stageOf(first, split)
-    return split === 1 ? t.splitFirst(first.name, second.name, where) : t.splitAfter(first.name, second.name, split - 1, where)
+    if (!other || samePerson) return null
+    const kind = kindAt(step, split, meetings)
+    const who = other.name
+    const theirs = stepText(other.journey[step - 1], lang).options[other.journey[step - 1].chosen]
+    if (kind === 'shared') return { kind, text: t.sharedText(who) }
+    if (kind === 'split') {
+      const again = step === total ? '' : ` ${t.meetsAgain(meetings.map((m) => stageOf(life, m.step)))}`
+      return { kind, text: t.splitText(who, theirs) + again }
+    }
+    if (kind === 'apart') return { kind, text: t.apartText(who, theirs) }
+    // They meet at the decision of one of the two.
+    const host = meetings.find((m) => m.step === step)!.host
+    if (host === active) return { kind, text: t.meetingText(who) }
+    return { kind: 'apart' as const, text: t.elsewhereText(who), host }
   })()
+
+  const removeLabel = lives[1] ? (lives[1].altFrom !== null ? t.removeAlt : t.removeName(lives[1].name)) : undefined
 
   return (
     <section
@@ -116,6 +133,24 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
               </button>
             ) : null,
           )}
+          {lives[1] ? (
+            <button
+              type="button"
+              className="journey-second"
+              onClick={onClearSecond}
+              aria-label={removeLabel}
+              title={removeLabel}
+            >
+              <span className="journey-second-text">{t.remove}</span>
+              <span className="journey-second-sign">−</span>
+            </button>
+          ) : (
+            !crossing && (
+              <button type="button" className="journey-second is-add" onClick={() => setCrossing(true)}>
+                {t.crossOpen}
+              </button>
+            )
+          )}
         </div>
         <span className="journey-stage">
           {st.stageLabel} · {t.stepOf(step, total)}
@@ -125,7 +160,56 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
         </button>
       </header>
 
-      {relation && <p className="journey-relation">{relation}</p>}
+      {crossing && !lives[1] && (
+        <form className="journey-cross" onSubmit={submitCross}>
+          <input
+            type="text"
+            value={crossName}
+            onChange={(e) => {
+              setCrossName(e.target.value)
+              setCrossError(null)
+            }}
+            placeholder={t.crossPlaceholder}
+            aria-label={t.crossLabel}
+            aria-invalid={crossError ? true : undefined}
+            maxLength={MAX_NAME_LEN}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+          />
+          <button type="submit">{t.cross}</button>
+          <button type="button" className="journey-link" onClick={() => setCrossing(false)}>
+            {t.cancel}
+          </button>
+          {crossError && (
+            <span className="journey-error" role="alert">
+              {errors[crossError]}
+            </span>
+          )}
+        </form>
+      )}
+
+      {samePerson && split !== null && (
+        <div className="journey-relation">
+          <p>{t.altRelation(life.name, stageOf(life, split))}</p>
+        </div>
+      )}
+      {relation && (
+        <div className={`journey-relation is-${relation.kind}`}>
+          <LifeStateIcon kind={relation.kind} />
+          <p>
+            <strong>{t.state[relation.kind]}.</strong> {relation.text}
+            {relation.host !== undefined && (
+              <>
+                {' '}
+                <button type="button" className="journey-link" onClick={() => onGo(step, relation.host)}>
+                  {t.seeMeeting}
+                </button>
+              </>
+            )}
+          </p>
+        </div>
+      )}
 
       <div aria-live="polite">
         <p className="journey-question">{st.question}</p>
@@ -141,7 +225,7 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
                 type="button"
                 className={`journey-chip${i === otherPick ? ' is-other' : ''}`}
                 onClick={() => onWhatIf(step, i)}
-                title={t.whatIfTitle(life.name, o)}
+                title={samePerson && active === 1 && i === otherPick ? t.backTitle : t.whatIfTitle(life.name, o)}
               >
                 {o}
                 {i === otherPick && other && (
@@ -160,61 +244,34 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
         <button type="button" onClick={() => onGo(step - 1)} disabled={step === 1} aria-label={t.prevLabel}>
           ←<span className="journey-nav-text"> {t.prev}</span>
         </button>
-        <ol className="journey-steps" aria-hidden="true">
-          {life.journey.map((s, i) => (
-            <li
-              key={s.stage}
-              className={`${i + 1 === step ? 'is-on' : i + 1 < step ? 'is-past' : ''}${split === i + 1 ? ' is-split' : ''}`}
-            />
-          ))}
-        </ol>
+        {other && !samePerson ? (
+          <LifeBraid
+            stages={life.journey.map((_, i) => stepText(life.journey[i], lang).stageLabel)}
+            step={step}
+            split={split}
+            meetings={meetings}
+            label={t.braid}
+            describe={(stage, kind) => t.braidStage[kind](stage)}
+            onGo={(s) => onGo(s)}
+          />
+        ) : (
+          <ol className="journey-steps" aria-hidden="true">
+            {life.journey.map((s, i) => (
+              <li
+                key={s.stage}
+                className={`${i + 1 === step ? 'is-on' : i + 1 < step ? 'is-past' : ''}${split === i + 1 ? ' is-split' : ''}`}
+              />
+            ))}
+          </ol>
+        )}
         <button
           type="button"
           onClick={() => (step === total ? onClose() : onGo(step + 1))}
           aria-label={step === total ? t.finishLabel : t.nextLabel}
         >
-          {step === total ? t.finish : <><span className="journey-nav-text">{t.next} </span>→</>}
+          {step === total ? <><span className="journey-nav-text">{t.finish} </span>✓</> : <><span className="journey-nav-text">{t.next} </span>→</>}
         </button>
       </nav>
-
-      <footer className="journey-foot">
-        {lives[1] ? (
-          <button type="button" className="journey-link" onClick={onClearSecond}>
-            {lives[1].altFrom !== null ? t.removeAlt : t.removeName(lives[1].name)}
-          </button>
-        ) : crossing ? (
-          <form className="journey-cross" onSubmit={submitCross}>
-            <input
-              type="text"
-              value={crossName}
-              onChange={(e) => {
-                setCrossName(e.target.value)
-                setCrossError(null)
-              }}
-              placeholder={t.crossPlaceholder}
-              aria-label={t.crossLabel}
-              aria-invalid={crossError ? true : undefined}
-              maxLength={MAX_NAME_LEN}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-            />
-            <button type="submit">{t.cross}</button>
-            <button type="button" className="journey-link" onClick={() => setCrossing(false)}>
-              {t.cancel}
-            </button>
-            {crossError && (
-              <span className="journey-error" role="alert">
-                {errors[crossError]}
-              </span>
-            )}
-          </form>
-        ) : (
-          <button type="button" className="journey-link" onClick={() => setCrossing(true)}>
-            {t.crossOpen}
-          </button>
-        )}
-      </footer>
     </section>
   )
 }

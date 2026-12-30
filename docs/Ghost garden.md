@@ -42,6 +42,10 @@ The snapshot is not an image but a **batch of curves** on the GPU (the `ghost` l
 
 The canvas has half the screen's resolution and CSS stretches it: upscaling softens it for free, with no blur filters, which were expensive. The opacity (0.42) is also set by CSS.
 
+## When it comes forward
+
+Once two marked lives part, at each decision a fan with this garden's ink approaches with the other life, and joins the decision on screen where they meet. It is not part of the snapshot: it has its own layer. See [[Journey of a name#The other life beside]].
+
 ## Related
 - [[Engine core]]
 - [[Design decisions#D-11 Ghost garden as a snapshot]]

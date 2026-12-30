@@ -151,6 +151,44 @@ Each decision records **the options considered**, **which one was chosen** and *
 - **Discarded**: a fixed base (`/JSB/`), which would break if the repository were renamed or given its own domain; and a `gh-pages` branch, which would keep build output in the history.
 - **How**: see [[Architecture#Publishing]].
 
+## D-26 Showing where two lives meet
+
+- **Context**: two lives parted and nothing showed how they were still connected through the labyrinth.
+- **Options**: (a) a branch of the background garden comes forward and joins the other person's (the author's idea), (b) bridges between the two paths, (c) a braid of both lives on the card.
+- **Chosen**: (a) and (c) together. The braid shows the whole plan; tapping a crossing travels there and the branch arrives.
+- **Consequences**: one more GPU layer of about twenty curves, worked on only while it arrives or the camera moves. See [[Journey of a name#Where two lives meet again]].
+
+## D-27 Mixing the hash of the answers
+
+- **Context**: when counting meetings, 11 of 66 pairs of names had identical lives. 400 names gave only 4 different answer sheets to the four-option questions.
+- **Decision**: mix the hash before taking the remainder. The same 400 names now give 400 answer sheets.
+- **Consequences**: the lives of most names changed. The salt was chosen to keep Ana María's whole life and her crossing with Juan (childhood shared, parting in adolescence), used as examples in these notes and the README.
+
+## D-28 The journey card as a side column
+
+- **Context**: on a wide, low screen the card at the bottom covered the decision, and the other life showed only at the meetings, so most steps seemed to lack it.
+- **Decision**: on wide screens the card is a narrow column at the left and the camera fits the whole decision beside it. The other life is drawn at every decision after they part.
+- **Discarded**: a low bar across the bottom, which still takes height, and smaller type, which costs legibility.
+- **How**: see [[Journey of a name#Framing and card]] and [[Journey of a name#The other life beside]].
+
+## D-29 Reading the connections
+
+- **Context**: the author found the connections hard to understand. The other life's fan was its decision of the same stage, so the line into the node suggested a cause that did not exist, and the card explained it in a long sentence.
+- **Decision**: draw where the other life comes from, where it arrives and what it chooses, from left to right; and name the state of the two lives on the card with a drawing and two or three words.
+- **How**: see [[Journey of a name#The other life beside]].
+
+## D-30 Connections only between different people
+
+- **Context**: the lives of a *what if* also showed meetings with the original life.
+- **Decision**: the author asked for connections only between different people. A person's other life parts from the first and that is all; crossing a name with itself is refused.
+- **How**: see [[Journey of a name#Where two lives meet again]].
+
+## D-31 The whole page changes with the circle
+
+- **Context**: when switching day and night, panels, letters and the garden's ink changed at the start, before the circle got to them.
+- **Decision**: the author asked for them to change in parallel with the circle. Inside it everything is day, outside everything is night.
+- **How**: the garden is recoloured by a shader on one side of the edge, the journey card is cut by a sliding arc, and the small texts change one by one as the edge reaches them. Chosen for cost after measuring heavier versions ([[Performance]], round 12). See [[Interface#Day and night]].
+
 ## Open options for future improvements
 
 > [!question] To decide

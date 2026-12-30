@@ -42,7 +42,7 @@ sequenceDiagram
 ## Commands to the engine
 
 They all go through `engineRef.current` (an `EngineHandle`):
-- **Immediate**: `setAuto`, `setSpeed`, `zoomBy`, `panBy`, `randomPath`, `clearTrail`, `clearSecond`, `setOcclusion`, `setLang`, `setTheme`, `reset`.
+- **Immediate**: `setAuto`, `setSpeed`, `zoomBy`, `panBy`, `randomPath`, `clearTrail`, `clearSecond`, `setOcclusion`, `setLang`, `setTheme`, `sweepTheme`, `reset`.
 - **With a reply (promise)**: `searchPath(name)`, `crossWith(name)` and `whatIf(from, step, option)` return the life (or the reason for rejecting it); `trailGo(step, life)` says whether it could travel; `returnToPresent()` says whether it could travel (if not, the interface fades).
 
 ## Languages
@@ -86,24 +86,36 @@ sequenceDiagram
   U->>A: switch / N
   A->>B: prepare(other theme)
   B-->>A: ready (usually composed in advance)
-  A->>E: setTheme → new inks
-  E-->>A: a frame in the new ink is on screen
-  A->>A: data-theme → CSS
-  A->>M: disc of paper beneath the live garden
-  M->>M: circle from the switch (0.65 s, GPU only)
+  A->>A: day copy of the journey card, first step painted (2 frames)
+  A->>E: sweepTheme (centre, radius, start time)
+  A->>M: disc of day paper beneath the live garden
+  par the same circle, from the same instant (0.65 s)
+    M->>M: paper: the disc scales
+  and
+    A->>A: card: an arc slides over it; texts and island: one change each
+  and
+    E->>E: ink and labels: recoloured in the shader
+  end
   Note over M: to day: a disc of the new paper grows from the switch<br/>to night: a disc of the old paper shrinks into it
 ```
 
   - **To day**: the new, lit garden appears inside a circle that grows from the switch until it covers the screen; a rim of light runs along its edge, as if everything were being lit up.
   - **To night**: the reverse. The old daylight shrinks back into the switch like a lamp going out, with a warm halo around its edge, and leaves the night behind.
-  - **Everything stays live**, on both sides of the edge: the garden switches to the new ink at once, and only the paper beneath it changes with the circle.
+  - **Everything changes with the edge**: inside the circle it is always day and outside always night, for the paper, the garden's ink, its labels, the panels and the texts. Nothing switches colour before the edge reaches it.
+    - **Garden** (`sweepTheme` in `GardenCore.ts`, `Sweep` in `glInk.ts`): it stays live and nothing is rebuilt. The vertex shader turns each colour into its counterpart in the other palette, and the fragment shader picks one by the distance to the centre. Each label changes when the edge crosses its middle. The palette really changes when the circle ends.
+    - **Panels and texts** (`dayUiOf` in `ThemeFx.tsx`): the page itself is the night's while it lasts, and what is inside the circle is marked `data-theme="day"`. So to day the page's own theme changes when the circle ends, and to night when it starts.
+      - **Island and loose texts**: small, so each changes once, when the edge crosses its middle.
+      - **Journey card** (`cutCard`): a still copy by day lies over it, inside an arc that sweeps it. The arc has the radius the circle has at the middle of the card and only **slides** outwards: a few px off at the corners, under the rim of light.
+    - Two dead ends for the card, both measured: an animated `clip-path` on the copies repainted them at every frame (about 25 fps), and scaling them like the paper's disc made the GPU draw the text again at every scale (about 50 fps with stalls).
+    - The readouts wait during the change (0.65 s), and the switch in the menu answers at once.
+    - The circle starts once its first step is painted (two frames), so a slow machine waits a little instead of skipping the beginning. The page and the engine, on different threads, share the start time.
+    - Without WebGL the garden has one ink at a time: it changes halfway through.
   - **The disc** (`ThemeDisc`, `runReveal`): a round box scales up or down while the paper inside it scales the opposite way, so the paper stays still and only the edge moves. Both are `transform` animations: the browser repaints nothing, and the GPU keeps going even if the main thread is busy. The two scales go in 60 geometric steps, close enough to cancel out to within 0.2 %.
   - Earlier attempts that were dropped:
     - **View Transitions**: the old page is a still picture, so while the garden moved the frozen branches jumped where the circle passed (and taking the picture cost a ~100 ms frame).
     - **A colour "mirror"** (`backdrop-filter: invert(1) hue-rotate(180deg)` over the page): it looked right, but re-colouring the whole screen every frame was far too heavy on an integrated GPU.
     - **A clipped layer** (an animated `clip-path` with a rippling, ink-like edge): the browser had to repaint the whole screen on the processor at every frame.
   - The fade under the bottom readouts steps aside during the change (it would switch colour all at once) and comes back in 0.4 s.
-  - The engine (in its own thread) is told first, and its `setTheme` answers only once a frame in the new ink is **on the canvas** (it counts frames). Only then do the CSS, the paper and the circle start, together. On a slow machine that first frame (which redraws the ghost and the labels) can take a few hundred ms; without this wait the circle ran over a garden still in the old ink, which changed afterwards. If no frame comes within 800 ms, it goes ahead anyway.
   - **Details** (`components/ThemeFx.tsx`, CSS `.theme-fx`), all made only of layers that move or fade (`transform`, `opacity`) and that exist only during the change:
     - **Rim of light** along the edge, in step with the circle. It and the rays are 512 px images stretched by the GPU: at full size they were textures of up to 16 million pixels.
     - **Sun rays** (to day): drawn once on a small canvas; they turn slightly and fade.

@@ -21,6 +21,8 @@ tags: [garden, glossary]
 - **Night mode**: the same manuscript by candlelight; dusk becomes moonlight. See [[Interface#Day and night]].
 - **Iron-gall ink**: the blue-black ink of old manuscripts; here it marks the second life.
 - **Common garden**: each decision poses a fixed question and each option has a fixed branch; names only answer. See [[Journey of a name#The common garden]].
+- **Meeting**: a decision where two lives that had parted would choose the same. See [[Journey of a name#Where two lives meet again]].
+- **Braid**: the plan of two lives on the card. See [[Journey of a name#The braid]].
 - **OffscreenCanvas**: a canvas that can be used off the main thread. See [[Worker and protocol]].
 - **Pure zoom**: camera interpolation with a fixed point and logarithmic scale. See [[Engine core#The camera]].
 - **Capsule**: a segment drawn by the GPU, with an antialiased edge. See [[WebGL drawing]].

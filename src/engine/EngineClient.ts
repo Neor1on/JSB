@@ -1,6 +1,6 @@
 import type { OpeningLine } from '../loader'
 import labelFontUrl from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2?url'
-import { GardenCore, type CoreEvent, type LifeSlot, type SearchResult } from './GardenCore'
+import { GardenCore, type CoreEvent, type LifeSlot, type SearchResult, type ThemeSweep } from './GardenCore'
 import type { Lang } from '../i18n'
 import type { Theme } from './palette'
 import type { CoreMethod, EngineOpts, FromWorker, ToWorker } from './protocol'
@@ -25,11 +25,13 @@ export interface EngineHandle {
   whatIf(from: LifeSlot, step: number, option: number): Promise<SearchResult>
   clearSecond(): void
   /** How much the interface covers at the bottom, in px (to frame the steps). */
-  setOcclusion(bottom: number): void
+  setOcclusion(bottom: number, left?: number): void
   /** Language of the texts drawn in the garden. */
   setLang(lang: Lang): void
   /** Day or night. Resolves once a frame in the new ink is on screen. */
   setTheme(theme: Theme): Promise<void>
+  /** Changes the ink with the day / night circle (see `ThemeSweep`). */
+  sweepTheme(sweep: ThemeSweep): void
   /** Resolves once the garden is fully drawn on screen. */
   settled(): Promise<void>
   /** The path that leads to the present, as drawn on screen (for the opening). */
@@ -147,8 +149,9 @@ export function createEngine(
     crossWith: (text) => transport.request<SearchResult>('crossWith', [text]),
     whatIf: (from, step, option) => transport.request<SearchResult>('whatIf', [from, step, option]),
     clearSecond: () => transport.call('clearSecond', []),
-    setOcclusion: (bottom) => transport.call('setOcclusion', [bottom]),
+    setOcclusion: (bottom, left = 0) => transport.call('setOcclusion', [bottom, left]),
     setLang: (l) => transport.call('setLang', [l]),
+    sweepTheme: (sweep) => transport.call('sweepTheme', [sweep]),
     setTheme: (th) => transport.request<void>('setTheme', [th]),
     settled: () => transport.request<void>('settled', []),
     openingLine: () => transport.request<OpeningLine>('openingLine', []),

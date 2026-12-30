@@ -3,7 +3,7 @@ import type { NameError } from './lifeDecisions'
 import { roman } from './paper'
 
 /** Why searching, crossing or branching a life failed. */
-export type LifeError = NameError | 'noName' | 'noTrail'
+export type LifeError = NameError | 'noName' | 'noTrail' | 'sameName'
 
 /** The keyboard shortcuts (KeyboardPanel.tsx says which keys they are). */
 export type ShortcutId =
@@ -71,19 +71,33 @@ export interface Strings {
     originalLife: string
     stepOf: (step: number, total: number) => string
     closeLabel: string
+    /** The stages where the two lives meet again (none: they never do). */
+    meetsAgain: (stages: string[]) => string
+    /** Two lives of the same person: from which stage the other one differs. */
     altRelation: (name: string, stage: string) => string
-    sameEverywhere: (a: string, b: string) => string
-    splitFirst: (a: string, b: string, stage: string) => string
-    splitAfter: (a: string, b: string, shared: number, stage: string) => string
+    /** How two people's lives are at a stage, in a few words. */
+    state: Record<'shared' | 'split' | 'apart' | 'meeting', string>
+    /** The same in a sentence. `other`: the life the card does not follow. */
+    sharedText: (other: string) => string
+    splitText: (other: string, option: string) => string
+    apartText: (other: string, option: string) => string
+    meetingText: (other: string) => string
+    /** They meet at this stage, but at the other one's decision, and the button that goes there. */
+    elsewhereText: (other: string) => string
+    seeMeeting: string
+    braid: string
+    braidStage: Record<'shared' | 'split' | 'apart' | 'meeting', (stage: string) => string>
     chosen: (name: string, option: string) => string
     whatIf: string
     whatIfTitle: (name: string, option: string) => string
+    backTitle: string
     prev: string
     prevLabel: string
     next: string
     nextLabel: string
     finish: string
     finishLabel: string
+    remove: string
     removeAlt: string
     removeName: (name: string) => string
     crossPlaceholder: string
@@ -120,6 +134,13 @@ export interface Strings {
   }
 }
 
+/** "a, b and c". `before` goes before every word but the first. */
+function joinWords(words: string[], and: string, before: string): string {
+  return words
+    .map((w, i) => (i === 0 ? w : i === words.length - 1 ? ` ${and}${before}${w}` : `,${before}${w}`))
+    .join('')
+}
+
 export const STRINGS: Record<Lang, Strings> = {
   es: {
     title: 'Jardín de senderos',
@@ -153,6 +174,7 @@ export const STRINGS: Record<Lang, Strings> = {
       chars: 'Solo letras, espacios, guiones y apóstrofos.',
       noName: 'Primero hay que buscar un nombre.',
       noTrail: 'No hay un sendero marcado.',
+      sameName: 'Es la misma persona: probá con otro nombre.',
     },
     island: {
       open: 'Abrir menú',
@@ -199,20 +221,41 @@ export const STRINGS: Record<Lang, Strings> = {
       originalLife: 'vida original',
       stepOf: (step, total) => `${step} de ${total}`,
       closeLabel: 'Cerrar el recorrido y borrar los senderos',
+      meetsAgain: (stages) =>
+        stages.length === 0
+          ? 'No vuelven a encontrarse.'
+          : `Se reencuentran en la ${joinWords(stages, 'y', ' en la ')}.`,
       altRelation: (name, stage) => `Otra vida de ${name}: desde la ${stage} elige distinto.`,
-      sameEverywhere: (a, b) => `${a} y ${b} eligen lo mismo en todo: comparten el sendero.`,
-      splitFirst: (a, b, stage) => `${a} y ${b} se separan en la primera decisión, la ${stage}.`,
-      splitAfter: (a, b, n, stage) =>
-        `${a} y ${b} comparten ${n} ${n === 1 ? 'decisión' : 'decisiones'} y se separan en la ${stage}.`,
+      state: {
+        shared: 'Van juntos',
+        split: 'Acá se separan',
+        apart: 'Van por separado',
+        meeting: 'Acá se encuentran',
+      },
+      sharedText: (other) => `${other} elige lo mismo.`,
+      splitText: (other, option) => `${other}, en cambio, ${option}.`,
+      apartText: (other, option) => `${other} está ante otra decisión: ${option}.`,
+      meetingText: (other) => `${other} viene por otro camino, pero ante esta pregunta elegiría lo mismo.`,
+      elsewhereText: (other) => `En esta etapa se encuentran, pero en la decisión de ${other}.`,
+      seeMeeting: 'Ver el encuentro',
+      braid: 'Plano de las dos vidas',
+      braidStage: {
+        shared: (s) => `${s}: van juntos`,
+        split: (s) => `${s}: se separan`,
+        apart: (s) => `${s}: caminos distintos`,
+        meeting: (s) => `${s}: se encuentran`,
+      },
       chosen: (name, option) => `${name} ${option}.`,
       whatIf: '¿Y si…?',
       whatIfTitle: (name, option) => `Seguir la vida en la que ${name} ${option}`,
+      backTitle: 'Volver a la vida original',
       prev: 'Anterior',
       prevLabel: 'Decisión anterior',
       next: 'Siguiente',
       nextLabel: 'Decisión siguiente',
       finish: 'Terminar',
       finishLabel: 'Terminar el recorrido',
+      remove: 'quitar',
       removeAlt: 'Quitar la otra vida',
       removeName: (name) => `Quitar el sendero de ${name}`,
       crossPlaceholder: 'Otro nombre',
@@ -291,6 +334,7 @@ export const STRINGS: Record<Lang, Strings> = {
       chars: 'Only letters, spaces, hyphens and apostrophes.',
       noName: 'Look for a name first.',
       noTrail: 'There is no marked path.',
+      sameName: 'That is the same person: try another name.',
     },
     island: {
       open: 'Open menu',
@@ -337,20 +381,39 @@ export const STRINGS: Record<Lang, Strings> = {
       originalLife: 'original life',
       stepOf: (step, total) => `${step} of ${total}`,
       closeLabel: 'Close the journey and clear the paths',
+      meetsAgain: (stages) =>
+        stages.length === 0 ? 'They never meet again.' : `They meet again in ${joinWords(stages, 'and', ' ')}.`,
       altRelation: (name, stage) => `Another life of ${name}: from ${stage} on, a different choice.`,
-      sameEverywhere: (a, b) => `${a} and ${b} choose alike in everything: they share the path.`,
-      splitFirst: (a, b, stage) => `${a} and ${b} part at the very first decision, in ${stage}.`,
-      splitAfter: (a, b, n, stage) =>
-        `${a} and ${b} share ${n} ${n === 1 ? 'decision' : 'decisions'} and part in ${stage}.`,
+      state: {
+        shared: 'Together',
+        split: 'Here they part',
+        apart: 'Separate ways',
+        meeting: 'Here they meet',
+      },
+      sharedText: (other) => `${other} chooses the same.`,
+      splitText: (other, option) => `${other}, instead, ${option}.`,
+      apartText: (other, option) => `${other} faces another decision: ${option}.`,
+      meetingText: (other) => `${other} comes by another way, but faced with this question would choose the same.`,
+      elsewhereText: (other) => `They meet at this stage, but at ${other}'s decision.`,
+      seeMeeting: 'See the meeting',
+      braid: 'Plan of the two lives',
+      braidStage: {
+        shared: (s) => `${s}: together`,
+        split: (s) => `${s}: they part`,
+        apart: (s) => `${s}: separate paths`,
+        meeting: (s) => `${s}: they meet`,
+      },
       chosen: (name, option) => `${name} ${option}.`,
       whatIf: 'What if…?',
       whatIfTitle: (name, option) => `Follow the life in which ${name} ${option}`,
+      backTitle: 'Go back to the original life',
       prev: 'Previous',
       prevLabel: 'Previous decision',
       next: 'Next',
       nextLabel: 'Next decision',
       finish: 'Finish',
       finishLabel: 'Finish the journey',
+      remove: 'remove',
       removeAlt: 'Remove the other life',
       removeName: (name) => `Remove ${name}'s path`,
       crossPlaceholder: 'Another name',

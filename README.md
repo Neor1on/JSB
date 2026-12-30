@@ -73,7 +73,9 @@ flowchart TD
 </tr>
 </table>
 
-**What if?** Tap any other option on the card and the garden follows the life in which that choice was made: it is drawn in blue from that step on, while the original stays marked in red.
+**What if?** Tap any other option on the card and the garden follows the life in which that choice was made: it is drawn in blue from that step on, while the original stays marked in red. Tap the original option again and that other life disappears.
+
+**Where paths meet again.** After two lives part, the garden looks for the decisions where both would have chosen the same. The card draws the two lives as a braid; tap a crossing and a branch from the background garden comes forward, takes the other life's ink and joins the decision. Some pairs meet several times, others never do.
 
 ### Fast enough for a laptop
 

@@ -14,8 +14,22 @@ import { stepText } from './lifeDecisions'
 import { STAGE_LABEL, stageOf } from './lifeTexts'
 import { STRINGS } from './strings'
 import { loadAll, loadFonts, playOpening } from './loader'
-import { runReveal, ThemeDisc, ThemeFx, type ThemeFxState } from './components/ThemeFx'
+import { dayUiOf, raysImage, runReveal, THEME_REVEAL_MS, ThemeDisc, ThemeFx, type ThemeFxState } from './components/ThemeFx'
 import { applyThemeToDocument, initialTheme, saveTheme, type Theme } from './theme'
+
+/** When the journey card is a column at the left (the same query as in styles.css). */
+const CARD_AT_SIDE = '(min-width: 720px) and (min-aspect-ratio: 6/5)'
+
+/** Time for the engine to hear that the circle starts (ms). */
+const THEME_LEAD_MS = 16
+
+/** Waits for some frames to be painted (300 ms at most: a hidden page paints none). */
+const nextFrames = (n: number) =>
+  new Promise<void>((resolve) => {
+    window.setTimeout(resolve, 300)
+    const step = (left: number) => requestAnimationFrame(() => (left > 1 ? step(left - 1) : resolve()))
+    step(n)
+  })
 
 const prefersReducedMotion =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -97,6 +111,8 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const themeRef = useRef(theme)
   const switchingTheme = useRef(false)
+  /** The last status received during a day / night change. */
+  const heldStatus = useRef<EngineStatus | null>(null)
   /** The details of the day / night circle (rim, rays or stars, sparks). */
   const [fx, setFx] = useState<ThemeFxState | null>(null)
   const fxRef = useRef<HTMLDivElement>(null)
@@ -119,7 +135,9 @@ export default function App() {
             setEcho({ index: i, key: Date.now() })
           }
         }
-        setStatus(st)
+        // During a day / night change the readouts wait: their copies are still.
+        if (switchingTheme.current) heldStatus.current = st
+        else setStatus(st)
         break
       }
       case 'running':
@@ -174,33 +192,33 @@ export default function App() {
 
   useEffect(() => applyThemeToDocument(themeRef.current), [])
 
-  // Switching day and night, from the switch outwards. The new paper is
-  // prepared out of sight; then the browser takes a picture of the page as it
-  // is (View Transitions), everything changes underneath in one instant (paper,
-  // the engine's inks, the CSS) and:
-  //  - to day: the new, lit garden appears inside a circle of light that grows
-  //    from the switch until it covers the screen;
-  //  - to night: the old daylight shrinks back into the switch, like a lamp
-  //    going out, and leaves the night behind it.
-  // The garden keeps running throughout.
+  // Switching day and night, from the switch outwards. Inside the circle it is
+  // always day and outside always night, for everything on screen:
+  //  - the paper: a disc beneath the garden (ThemeDisc);
+  //  - the garden's ink and labels: the engine follows the same circle;
+  //  - panels and texts: marked as day one by one as the edge reaches them
+  //    (dayUiOf), on a page that is the night's while it lasts. So to day the
+  //    page changes when the circle ends, and to night when it starts.
   const toggleTheme = useCallback((origin?: { x: number; y: number }) => {
     if (switchingTheme.current) return
     switchingTheme.current = true
     const next: Theme = themeRef.current === 'night' ? 'day' : 'night'
     saveTheme(next)
+    // The switch answers at once.
+    themeRef.current = next
+    setTheme(next)
     const commit = () => {
-      themeRef.current = next
-      setTheme(next)
+      // At once: the buttons' own colour transitions would lag behind.
+      const root = document.documentElement
+      root.classList.add('is-retheming')
       applyThemeToDocument(next)
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-retheming')))
     }
     const prepared = backdropRef.current?.prepare(next) ?? Promise.resolve({ image: '', show: () => undefined })
-    // The engine (another thread) gets the new ink first. The circle starts
-    // only once a frame in the new ink is on screen: on a slow machine that
-    // first frame can take a while, and otherwise the circle would run over a
-    // garden still in the old ink. (At most 800 ms, in case no frame comes.)
     void prepared.then((paper) => {
-      const inked = engineRef.current?.setTheme(next) ?? Promise.resolve()
-      if (prefersReducedMotion) {
+      const app = stageRef.current?.parentElement
+      if (prefersReducedMotion || !app) {
+        void engineRef.current?.setTheme(next)
         commit()
         paper.show()
         switchingTheme.current = false
@@ -210,35 +228,48 @@ export default function App() {
       const R = Math.hypot(Math.max(o.x, innerWidth - o.x), Math.max(o.y, innerHeight - o.y)) + 2
       const toDay = next === 'day'
       const key = Date.now()
-      const timeout = new Promise<void>((r) => window.setTimeout(r, 800))
-      void Promise.race([inked, timeout]).then(() => requestAnimationFrame(() => {
-        // The garden is live everywhere, already in the new ink. Beneath it, a
-        // disc of paper: to day, the new paper grows over the old one; to
-        // night, the old paper shrinks over the new one.
-        const stage = stageRef.current
-        const inside = toDay
-          ? { image: paper.image, color: 'var(--paper)' }
-          : {
-              image: stage?.style.backgroundImage ?? '',
-              color: stage ? getComputedStyle(stage).backgroundColor : 'transparent',
-            }
-        const change: ThemeFxState = { x: o.x, y: o.y, R, dawn: toDay, key, paper: inside }
-        flushSync(() => {
+      const dayPaper = toDay ? paper.image : (stageRef.current?.style.backgroundImage ?? '')
+      const change: ThemeFxState = { x: o.x, y: o.y, R, dawn: toDay, key, paper: dayPaper }
+      const dayUi = dayUiOf(app, change)
+      flushSync(() => setFx(change))
+      if (!toDay) {
+        commit()
+        paper.show()
+      }
+      const finish = () => {
+        if (toDay) {
           commit()
-          setFx(change)
+          paper.show()
+        } else if (discRef.current) discRef.current.style.visibility = 'hidden'
+        dayUi.clear()
+        switchingTheme.current = false
+        if (heldStatus.current) setStatus(heldStatus.current)
+        heldStatus.current = null
+        // The stars and the island's glow outlast the circle a little.
+        window.setTimeout(() => setFx((f) => (f?.key === key ? null : f)), 700)
+      }
+      const disc = discRef.current
+      if (!disc) {
+        void engineRef.current?.setTheme(next)
+        finish()
+        return
+      }
+      const reveal = runReveal(change, disc, fxRef.current, dayUi)
+      void reveal.finished.catch(() => undefined).then(finish)
+      // It starts once all this is painted: a slow machine waits a little more
+      // instead of skipping the beginning of the circle.
+      void nextFrames(2).then(() => {
+        const start = performance.now() + THEME_LEAD_MS
+        engineRef.current?.sweepTheme({
+          theme: next,
+          x: o.x,
+          y: o.y,
+          R,
+          start: performance.timeOrigin + start,
+          ms: THEME_REVEAL_MS,
         })
-        if (!toDay) paper.show()
-        const disc = discRef.current
-        const finish = () => {
-          if (toDay) paper.show()
-          else if (disc) disc.style.visibility = 'hidden'
-          switchingTheme.current = false
-          // The stars and the island's glow outlast the circle a little.
-          window.setTimeout(() => setFx((f) => (f?.key === key ? null : f)), 700)
-        }
-        if (disc) void runReveal(change, disc, fxRef.current).finished.catch(() => undefined).then(finish)
-        else finish()
-      }))
+        reveal.run(start)
+      })
     })
   }, [])
 
@@ -265,8 +296,10 @@ export default function App() {
   const goStep = useCallback((step: number, slot?: LifeSlot) => {
     const engine = engineRef.current
     if (!engine) return
-    void engine.trailGo(step, slot).then((ok) => {
-      if (ok) setJourney((j) => (j ? { ...j, step, active: slot ?? j.active } : j))
+    // A meeting happens at the decision of one of the two lives: go to that one.
+    const to = slot ?? journeyRef.current?.meetings.find((m) => m.step === step)?.host
+    void engine.trailGo(step, to).then((ok) => {
+      if (ok) setJourney((j) => (j ? { ...j, step, active: to ?? j.active } : j))
     })
   }, [])
 
@@ -275,14 +308,10 @@ export default function App() {
    * present was too far away, the engine did not travel: it comes back with a
    * fade and goes to the given step.
    */
-  const applyLife = useCallback((res: SearchResult, fresh: boolean): LifeError | null => {
+  const applyLife = useCallback((res: SearchResult): LifeError | null => {
     if (!res.ok) return res.reason
-    const { life, split, goTo } = res
-    setJourney((j) => {
-      const lives: JourneyState['lives'] = fresh || !j ? [null, null] : [...j.lives]
-      lives[life.slot] = life
-      return { lives, active: life.slot, step: goTo, split }
-    })
+    const { lives, active, split, meetings, goTo } = res
+    setJourney({ lives, active, step: goTo, split, meetings })
     if (res.far) {
       setFading(true)
       window.setTimeout(() => {
@@ -290,14 +319,16 @@ export default function App() {
         if (!e) return
         e.reset()
         setFading(false)
-        void e.trailGo(goTo, life.slot)
+        void e.trailGo(goTo, active)
       }, 320)
     }
     return null
   }, [])
 
-  // The card covers the bottom: the engine frames each step above it.
+  // The card covers the bottom or, on wide screens, a column at the left: the
+  // engine frames each step in the rest.
   const hasJourney = journey !== null
+  const hasSecond = Boolean(journey?.lives[1])
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) return
@@ -306,21 +337,36 @@ export default function App() {
       engine.setOcclusion(0)
       return
     }
-    const measure = () => engine.setOcclusion(window.innerHeight - card.getBoundingClientRect().top)
+    const wide = window.matchMedia(CARD_AT_SIDE)
+    const measure = () => {
+      const r = card.getBoundingClientRect()
+      if (wide.matches) engine.setOcclusion(0, r.right)
+      else engine.setOcclusion(window.innerHeight - r.top)
+    }
     measure()
-    // The first trip left before the card existed: frame again.
+    // The trip left before the card existed (or grew with the second life): frame again.
     const j = journeyRef.current
     if (j) void engine.trailGo(j.step, j.active)
     const ro = new ResizeObserver(measure)
     ro.observe(card)
-    return () => ro.disconnect()
-  }, [hasJourney])
+    // The card moved to the other place (window resized, screen turned).
+    const moved = () => {
+      measure()
+      const now = journeyRef.current
+      if (now) void engine.trailGo(now.step, now.active)
+    }
+    wide.addEventListener('change', moved)
+    return () => {
+      ro.disconnect()
+      wide.removeEventListener('change', moved)
+    }
+  }, [hasJourney, hasSecond])
 
   const crossWith = useCallback(
     async (name: string) => {
       const engine = engineRef.current
       if (!engine) return null
-      return applyLife(await engine.crossWith(name), false)
+      return applyLife(await engine.crossWith(name))
     },
     [applyLife],
   )
@@ -330,7 +376,7 @@ export default function App() {
       const engine = engineRef.current
       const j = journeyRef.current
       if (!engine || !j) return
-      void engine.whatIf(j.active, step, option).then((res) => applyLife(res, false))
+      void engine.whatIf(j.active, step, option).then((res) => applyLife(res))
     },
     [applyLife],
   )
@@ -338,7 +384,7 @@ export default function App() {
   const clearSecond = useCallback(() => {
     engineRef.current?.clearSecond()
     const j = journeyRef.current
-    setJourney((cur) => (cur ? { ...cur, lives: [cur.lives[0], null], active: 0, split: null } : cur))
+    setJourney((cur) => (cur ? { ...cur, lives: [cur.lives[0], null], active: 0, split: null, meetings: [] } : cur))
     if (j) goStep(j.step, 0)
   }, [goStep])
 
@@ -354,7 +400,7 @@ export default function App() {
       const engine = engineRef.current
       if (!engine) return
       setHint(false)
-      void engine.searchPath(text).then((res) => applyLife(res, true))
+      void engine.searchPath(text).then((res) => applyLife(res))
     },
     [applyLife],
   )
@@ -494,6 +540,7 @@ export default function App() {
         backdropRef.current?.ready() ?? Promise.resolve(),
         engine?.settled() ?? Promise.resolve(),
       ])
+      raysImage() // drawn now so the first daybreak does not wait for it
       if (cancelled) return
       const line = await Promise.race([
         engine?.openingLine() ?? null,

@@ -274,6 +274,54 @@ export class InkBatch {
   }
 }
 
+/**
+ * While day and night change, both inks are on screen: one inside the circle
+ * and the other outside. Each colour of the old palette is turned into its
+ * counterpart by the vertex shader (the lives' inks one to one, the rest along
+ * the scale from far to near) and the fragment shader picks by position.
+ */
+export interface Sweep {
+  /** Far, near, first life and second life: 4 × rgb (0…1), old and new. */
+  from: Float32Array
+  to: Float32Array
+  /** Centre and radius of the circle (CSS px), and whether the new ink is inside. */
+  x: number
+  y: number
+  r: number
+  inside: boolean
+  /** Layer opacity in the new palette. */
+  alpha: number
+}
+
+const SWEEP_VERT = `
+uniform bool u_sweep;
+uniform vec3 u_from[4];
+uniform vec3 u_to[4];
+out vec3 v_other;
+vec3 counterpart(vec3 c) {
+  if (distance(c, u_from[2]) < 0.01) return u_to[2];
+  if (distance(c, u_from[3]) < 0.01) return u_to[3];
+  vec3 d = u_from[1] - u_from[0];
+  return mix(u_to[0], u_to[1], clamp(dot(c - u_from[0], d) / dot(d, d), 0.0, 1.0));
+}`
+
+const SWEEP_FRAG = `
+uniform bool u_sweep;
+uniform vec4 u_circle; // centre and radius in device px; w = 1 if the new ink is inside
+uniform float u_alpha2;
+in vec3 v_other;
+vec4 ink(vec4 c, float cover, float alpha) {
+  vec3 rgb = c.rgb;
+  if (u_sweep) {
+    float k = clamp(u_circle.z - distance(gl_FragCoord.xy, u_circle.xy) + 0.5, 0.0, 1.0);
+    if (u_circle.w < 0.5) k = 1.0 - k;
+    rgb = mix(rgb, v_other, k);
+    alpha = mix(alpha, u_alpha2, k);
+  }
+  float a = c.a * cover * alpha;
+  return vec4(rgb * a, a);
+}`
+
 const VERT = `#version 300 es
 in vec2 a_corner;
 in vec2 a_p0;
@@ -288,6 +336,7 @@ out float v_len;
 out float v_hw;
 out float v_caps;
 out vec4 v_color;
+${SWEEP_VERT}
 void main() {
   vec2 p0 = a_p0 * u_xform.x + u_xform.yz;
   vec2 p1 = a_p1 * u_xform.x + u_xform.yz;
@@ -309,6 +358,7 @@ void main() {
   v_hw = hw;
   v_caps = caps;
   v_color = a_color;
+  v_other = u_sweep ? counterpart(a_color.rgb) : a_color.rgb;
   vec2 clip = pos / u_res * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`
@@ -322,6 +372,7 @@ in float v_caps;
 in vec4 v_color;
 uniform float u_soft;
 uniform float u_alpha;
+${SWEEP_FRAG}
 out vec4 o;
 void main() {
   // Distance to the segment: with round ends, a capsule; with square ends,
@@ -329,8 +380,7 @@ void main() {
   float dx = max(max(-v_local.x, v_local.x - v_len), 0.0) * v_caps;
   float dist = length(vec2(dx, v_local.y));
   float cover = clamp((v_hw - dist) / u_soft + 0.5, 0.0, 1.0);
-  float a = v_color.a * cover * u_alpha;
-  o = vec4(v_color.rgb * a, a);
+  o = ink(v_color, cover, u_alpha);
 }`
 
 /**
@@ -351,6 +401,7 @@ uniform float u_soft;
 out float v_side;
 out float v_hw;
 out vec4 v_color;
+${SWEEP_VERT}
 void main() {
   // Spare vertices (segment > a_steps) all land at t = 1: triangles with no
   // area, which the GPU discards.
@@ -372,6 +423,7 @@ void main() {
   v_side = side * pad;
   v_hw = hw;
   v_color = a_color;
+  v_other = u_sweep ? counterpart(a_color.rgb) : a_color.rgb;
   vec2 clip = pos / u_res * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`
@@ -383,11 +435,11 @@ in float v_hw;
 in vec4 v_color;
 uniform float u_soft;
 uniform float u_alpha;
+${SWEEP_FRAG}
 out vec4 o;
 void main() {
   float cover = clamp((v_hw - abs(v_side)) / u_soft + 0.5, 0.0, 1.0);
-  float a = v_color.a * cover * u_alpha;
-  o = vec4(v_color.rgb * a, a);
+  o = ink(v_color, cover, u_alpha);
 }`
 
 interface Part {
@@ -421,6 +473,8 @@ export function webglWorks(): boolean {
   }
 }
 
+const UNIFORMS = ['u_res', 'u_xform', 'u_soft', 'u_alpha', 'u_sweep', 'u_from', 'u_to', 'u_circle', 'u_alpha2']
+
 /** The WebGL canvas: uploads batches and draws them. */
 export class GLStage {
   private prog: WebGLProgram
@@ -433,9 +487,10 @@ export class GLStage {
   constructor(private gl: WebGL2RenderingContext) {
     this.prog = link(gl, VERT, FRAG)
     this.curveProg = link(gl, CURVE_VERT, CURVE_FRAG)
-    for (const u of ['u_res', 'u_xform', 'u_soft', 'u_alpha']) this.loc[u] = gl.getUniformLocation(this.prog, u)
-    for (const u of ['u_res', 'u_xform', 'u_soft', 'u_alpha'])
+    for (const u of UNIFORMS) {
+      this.loc[u] = gl.getUniformLocation(this.prog, u)
       this.cloc[u] = gl.getUniformLocation(this.curveProg, u)
+    }
     this.quad = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
     // Four corners of a rectangle: x = 0…1 lengthwise, y = −1…1 across.
@@ -510,7 +565,7 @@ export class GLStage {
    * the antialiased edge in CSS px: ~1 device px for crisp lines, more for the
    * blurred ghost.
    */
-  draw(name: string, W: number, H: number, xform: [number, number, number], soft: number, alpha: number) {
+  draw(name: string, W: number, H: number, xform: [number, number, number], soft: number, alpha: number, sweep?: Sweep) {
     const layer = this.layers.get(name)
     if (!layer) return
     const gl = this.gl
@@ -520,6 +575,7 @@ export class GLStage {
     gl.uniform3f(this.cloc.u_xform, xform[0], xform[1], xform[2])
     gl.uniform1f(this.cloc.u_soft, soft)
     gl.uniform1f(this.cloc.u_alpha, alpha)
+    this.sweepUniforms(this.cloc, W, sweep)
     if (layer.curves.count > 0) {
       gl.bindVertexArray(layer.curves.vao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (MAX_STEPS + 1), layer.curves.count)
@@ -530,10 +586,22 @@ export class GLStage {
       gl.uniform3f(this.loc.u_xform, xform[0], xform[1], xform[2])
       gl.uniform1f(this.loc.u_soft, soft)
       gl.uniform1f(this.loc.u_alpha, alpha)
+      this.sweepUniforms(this.loc, W, sweep)
       gl.bindVertexArray(layer.caps.vao)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, layer.caps.count)
     }
     gl.bindVertexArray(null)
+  }
+
+  private sweepUniforms(loc: Record<string, WebGLUniformLocation | null>, W: number, s?: Sweep) {
+    const gl = this.gl
+    gl.uniform1i(loc.u_sweep, s ? 1 : 0)
+    if (!s) return
+    const k = gl.drawingBufferWidth / W
+    gl.uniform3fv(loc.u_from, s.from)
+    gl.uniform3fv(loc.u_to, s.to)
+    gl.uniform4f(loc.u_circle, s.x * k, gl.drawingBufferHeight - s.y * k, s.r * k, s.inside ? 1 : 0)
+    gl.uniform1f(loc.u_alpha2, s.alpha)
   }
 }
 
@@ -564,8 +632,15 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram 
   return p
 }
 
-/** Draws on a 2D context the texts recorded by a batch. */
-export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, texts: TextOp[]) {
+/**
+ * Draws on a 2D context the texts recorded by a batch. `recolor` turns a
+ * text's colour into another one (the other theme's, while day and night change).
+ */
+export function drawTexts(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  texts: TextOp[],
+  recolor: (c: string, t: TextOp) => string = (c) => c,
+) {
   for (const t of texts) {
     ctx.font = t.font
     ctx.textAlign = t.align
@@ -574,10 +649,10 @@ export function drawTexts(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderi
     if (t.stroke) {
       ctx.lineJoin = 'round'
       ctx.lineWidth = t.lineWidth
-      ctx.strokeStyle = t.color
+      ctx.strokeStyle = recolor(t.color, t)
       ctx.strokeText(t.text, t.x, t.y)
     } else {
-      ctx.fillStyle = t.color
+      ctx.fillStyle = recolor(t.color, t)
       ctx.fillText(t.text, t.x, t.y)
     }
   }

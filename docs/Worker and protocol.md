@@ -71,4 +71,4 @@ Fonts loaded by the page **do not exist** in the Worker. The page passes it the 
 
 ### Replies that come later
 
-A core method may return a `Promise`: the worker then sends its `reply` when it resolves. `setTheme` uses this to answer once a frame in the new ink has been drawn, so the interface can start the day / night circle at that moment (see [[Interface#Day and night]]). The handle's `setTheme` is therefore a `request`, not a fire-and-forget `call`.
+A core method may return a `Promise`: the worker then sends its `reply` when it resolves. `setTheme` uses this to answer once a frame in the new ink has been drawn. The day / night circle does not wait for it: `sweepTheme` carries a start time in ms since the epoch, which both threads share (see [[Interface#Day and night]]). The handle's `setTheme` is therefore a `request`, not a fire-and-forget `call`.

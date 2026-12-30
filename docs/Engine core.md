@@ -90,6 +90,8 @@ It costs one rebuild; nothing changes per frame. The theme also arrives at start
 - [[Navigation features]]
 - [[Adaptive quality]]
 
+With the day / night circle the page calls `sweepTheme` instead: the GPU recolours each side of the edge while the circle runs, and the palette changes as above when it ends (see [[Interface#Day and night]]). `setTheme` alone is for reduced motion.
+
 `setTheme` returns a promise that resolves once a frame in the new ink is on the canvas: it registers a waiter in `frameWaiters`, counted down at the start of each frame (a frame that starts means the previous one has been committed).
 
 ## The page's opening
