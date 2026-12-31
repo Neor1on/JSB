@@ -162,7 +162,7 @@ Writing rules:
 
 ### On phones
 
-Below 560 px wide, the card is a **sheet that slides up from the bottom**, edge to edge, with a handle, buttons of at least 40 px and the options in a scrolling row. Swiping sideways on the card changes decision. The island's pill shows only the logo and the drift dot, and the island's panes scroll if they do not fit on screen.
+Below 560 px wide, the card is a **sheet that slides up from the bottom**, edge to edge, with a handle, buttons of at least 40 px and every option in view, in as many rows as they need (they used to scroll sideways, which hid most of them). The name to cross with is written in a bar over the keyboard (see [[Interface#Writing a name on touch screens]]). Swiping sideways on the card changes decision. The island's pill shows only the logo and the drift dot, and the island's panes scroll if they do not fit on screen.
 
 ## Related
 - [[Navigation features]]

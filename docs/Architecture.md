@@ -79,6 +79,7 @@ flowchart TB
 | `src/backdrop.ts`, `src/paper.ts` | main | Flattened backdrop and rust. See [[Flattened backdrop]]. |
 | `src/i18n.ts` | main | Site language: detection, saving, React context. See [[Interface#Languages]]. |
 | `src/components/KeyboardPanel.tsx` | main | The Keyboard section: every shortcut, with keys that light up when pressed |
+| `src/components/NameBar.tsx` | main | The field for a name on touch screens, resting on the keyboard. See [[Interface#Writing a name on touch screens]]. |
 | `src/components/ThemeFx.tsx` | main | The day / night change: the disc of paper, rim, rays or stars, sparks |
 | `src/loader.ts` | main | The opening: waits for every resource and uncurls the infinity into the garden's first path |
 | `src/theme.ts` | main | Day or night: detection, saving, applying to the page. See [[Interface#Day and night]]. |

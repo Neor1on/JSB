@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type SVGProps,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { SECTIONS, type SectionId } from '../content'
 import { LANG_NAME, LANGS, useLang, type Lang } from '../i18n'
 import { checkName, MAX_NAME_LEN, type NameError as NameErrorCode } from '../lifeDecisions'
@@ -15,6 +16,7 @@ import { STRINGS } from '../strings'
 import { KeyboardPanel } from './KeyboardPanel'
 import { LabyrinthLogo } from './LabyrinthLogo'
 import { LogicPanel } from './LogicPanel'
+import { NameBar, typesOnScreen } from './NameBar'
 import type { EngineStatus } from '../engine/GardenCore'
 import type { Theme } from '../theme'
 import {
@@ -103,6 +105,8 @@ export function Island({
   const [state, setState] = useState<IslandState>('compact')
   const [query, setQuery] = useState('')
   const [queryError, setQueryError] = useState<NameErrorCode | null>(null)
+  /** The name is being written in the bar over the on-screen keyboard. */
+  const [typing, setTyping] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const leaveTimer = useRef<number>(0)
   const isReader = state !== 'compact' && state !== 'menu'
@@ -134,7 +138,7 @@ export function Island({
 
   // Close with Escape or by tapping outside the island.
   useEffect(() => {
-    if (state === 'compact') return
+    if (state === 'compact' || typing) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') collapse()
     }
@@ -147,7 +151,7 @@ export function Island({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
     }
-  }, [state, collapse])
+  }, [state, typing, collapse])
 
   // Hovering opens the menu; leaving returns to the pill.
   const onEnter = (e: React.PointerEvent) => {
@@ -165,17 +169,18 @@ export function Island({
     }, 260)
   }
 
-  const submitSearch = (e: FormEvent) => {
-    e.preventDefault()
-    const check = checkName(query)
-    if (!check.ok) {
-      setQueryError(check.reason)
-      return
-    }
-    setQueryError(null)
+  /** Follows the path of a name; returns the reason if it is not valid. */
+  const search = (text: string): NameErrorCode | null => {
+    const check = checkName(text)
+    if (!check.ok) return check.reason
     setQuery(check.name)
     onSearch(check.name)
     collapse()
+    return null
+  }
+  const submitSearch = (e: FormEvent) => {
+    e.preventDefault()
+    setQueryError(search(query))
   }
 
   const level = status.level
@@ -270,27 +275,34 @@ export function Island({
                   </button>
                 </li>
               </ul>
-              <form className="menu-search" onSubmit={submitSearch} role="search">
-                <SearchIcon width={17} height={17} aria-hidden="true" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value)
-                    setQueryError(null)
-                  }}
-                  placeholder={t.island.searchPlaceholder}
-                  aria-label={t.island.searchLabel}
-                  aria-invalid={queryError ? true : undefined}
-                  aria-describedby={queryError ? 'search-error' : undefined}
-                  maxLength={MAX_NAME_LEN}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <button type="submit" disabled={!query.trim()}>
-                  {t.island.go}
+              {typesOnScreen() ? (
+                <button type="button" className="menu-search menu-search-open" onClick={() => flushSync(() => setTyping(true))}>
+                  <SearchIcon width={17} height={17} aria-hidden="true" />
+                  <span className={query ? 'is-filled' : undefined}>{query || t.island.searchPlaceholder}</span>
                 </button>
-              </form>
+              ) : (
+                <form className="menu-search" onSubmit={submitSearch} role="search">
+                  <SearchIcon width={17} height={17} aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value)
+                      setQueryError(null)
+                    }}
+                    placeholder={t.island.searchPlaceholder}
+                    aria-label={t.island.searchLabel}
+                    aria-invalid={queryError ? true : undefined}
+                    aria-describedby={queryError ? 'search-error' : undefined}
+                    maxLength={MAX_NAME_LEN}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button type="submit" disabled={!query.trim()}>
+                    {t.island.go}
+                  </button>
+                </form>
+              )}
               {queryError && (
                 <p id="search-error" className="menu-search-error" role="alert">
                   {t.errors[queryError]}
@@ -396,6 +408,20 @@ export function Island({
             </article>
           )}
       </div>
+      {typing && (
+        <NameBar
+          label={t.island.searchLabel}
+          placeholder={t.island.searchPlaceholder}
+          action={t.island.go}
+          cancel={t.journey.cancel}
+          initial={query}
+          onSubmit={(name) => {
+            const reason = search(name)
+            return reason && t.errors[reason]
+          }}
+          onClose={() => setTyping(false)}
+        />
+      )}
     </div>
   )
 }

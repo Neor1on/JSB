@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { LifeInfo, LifeSlot } from '../engine/GardenCore'
+import { flushSync } from 'react-dom'
 import { useLang } from '../i18n'
 import { MAX_NAME_LEN, stepText, type Meeting } from '../lifeDecisions'
 import { STRINGS, type LifeError } from '../strings'
 import { LifeBraid, LifeStateIcon, kindAt } from './LifeBraid'
+import { NameBar, typesOnScreen } from './NameBar'
 
 export interface JourneyState {
   lives: [LifeInfo | null, LifeInfo | null]
@@ -46,6 +48,12 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
   const stageOf = (l: LifeInfo, s: number) => stepText(l.journey[s - 1], lang).stageLabel.toLowerCase()
   const total = life.journey.length
   const [crossing, setCrossing] = useState(false)
+  /** Written in the bar over the on-screen keyboard instead of in the card. */
+  const [crossInBar, setCrossInBar] = useState(false)
+  const openCross = () => {
+    if (typesOnScreen()) flushSync(() => setCrossInBar(true))
+    else setCrossing(true)
+  }
   const [crossName, setCrossName] = useState('')
   const [crossError, setCrossError] = useState<LifeError | null>(null)
 
@@ -107,6 +115,7 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
   const removeLabel = lives[1] ? (lives[1].altFrom !== null ? t.removeAlt : t.removeName(lives[1].name)) : undefined
 
   return (
+    <>
     <section
       className={`journey is-life-${active}`}
       aria-label={t.trailOf(life.name)}
@@ -146,7 +155,7 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
             </button>
           ) : (
             !crossing && (
-              <button type="button" className="journey-second is-add" onClick={() => setCrossing(true)}>
+              <button type="button" className="journey-second is-add" onClick={openCross}>
                 {t.crossOpen}
               </button>
             )
@@ -273,5 +282,19 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
         </button>
       </nav>
     </section>
+    {crossInBar && (
+      <NameBar
+        label={t.crossLabel}
+        placeholder={t.crossPlaceholder}
+        action={t.cross}
+        cancel={t.cancel}
+        onSubmit={async (name) => {
+          const reason = await onCross(name)
+          return reason && errors[reason]
+        }}
+        onClose={() => setCrossInBar(false)}
+      />
+    )}
+    </>
   )
 }

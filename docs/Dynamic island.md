@@ -20,7 +20,7 @@ stateDiagram-v2
 ```
 
 - **Pill**: the logo (the 1709 labyrinth), the section icons and the amber dot that pulses while the drift moves. On narrow phones (under 460 px), only the logo and the dot.
-- **Menu**: the header (logo, title, level and the **day / night switch**), sections, "Random path", the name search, speed, **language** (Español / English) and controls (pause, sound, back to the present).
+- **Menu**: the header (logo, title, level and the **day / night switch**), sections, "Random path", the name search (on touch screens it opens [[Interface#Writing a name on touch screens|a bar over the keyboard]]), speed, **language** (Español / English) and controls (pause, sound, back to the present).
 - **Reader**: the chosen section, with its own scrolling.
 
 > [!note] Closing by touch

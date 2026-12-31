@@ -129,6 +129,14 @@ sequenceDiagram
 - **Files**: `src/theme.ts` (detection, saving, `applyThemeToDocument`, which also updates `<meta name="theme-color">`), `src/engine/palette.ts` (the engine's inks) and the night variables in `styles.css`.
 - **Cost**: none per frame. The garden is redrawn once. The paper that leaves is kept for the next switch, so nothing is composed unless the dusk moved meanwhile, and then 2 s later.
 
+## Writing a name on touch screens
+
+When the main pointer is a finger (`pointer: coarse`), a name is written in a **bar resting on the on-screen keyboard** (`components/NameBar.tsx`), with its button beside it. It serves both the menu's search and *Cross with another name*. With a mouse, the fields stay where they were.
+
+- **Position**: the keyboard does not resize the page, only the part that is seen, so the bar follows the bottom edge of `visualViewport` (its `resize` and `scroll` events).
+- **Focus**: it opens with `flushSync` inside the tap, because iOS only brings up the keyboard if the field gets the focus during the gesture. The text is over 16 px so iOS does not zoom in.
+- **Errors** appear in the bar, above the field. The ×, Escape or tapping outside closes it, and the menu stays open behind.
+
 ## Keyboard shortcuts
 
 | Key | Action |

@@ -189,6 +189,12 @@ Each decision records **the options considered**, **which one was chosen** and *
 - **Decision**: the author asked for them to change in parallel with the circle. Inside it everything is day, outside everything is night.
 - **How**: the garden is recoloured by a shader on one side of the edge, the journey card is cut by a sliding arc, and the small texts change one by one as the edge reaches them. Chosen for cost after measuring heavier versions ([[Performance]], round 12). See [[Interface#Day and night]].
 
+## D-32 On phones, nothing to slide and the name over the keyboard
+
+- **Context**: on phones the other options were a row to scroll sideways, and the field for the name could be left far from the keyboard.
+- **Decision**: the author asked to see every option without sliding, and to write the name right above the keyboard.
+- **How**: the options take as many rows as they need, and one bar serves both name fields. See [[Interface#Writing a name on touch screens]].
+
 ## Open options for future improvements
 
 > [!question] To decide
