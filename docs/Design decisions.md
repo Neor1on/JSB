@@ -195,6 +195,13 @@ Each decision records **the options considered**, **which one was chosen** and *
 - **Decision**: the author asked to see every option without sliding, and to write the name right above the keyboard.
 - **How**: the options take as many rows as they need, and one bar serves both name fields. See [[Interface#Writing a name on touch screens]].
 
+## D-33 Lives meet at a place their choices lead to
+
+- **Context**: two lives met where both would have given the same answer to a question. It was a coincidence: nothing they had lived took them there.
+- **Options**: (a) each choice leads to a place, and lives meet when both choices lead to the same one, (b) each choice decides the next question, so different paths can lead to the same question, (c) the two people meet in a written scene.
+- **Chosen**: (a), by the author. It explains every meeting and leaves everyone's life as it was; (b) would have changed all of them.
+- **Consequences**: fewer pairs meet (67 of 120 instead of 108). The branches join at the end, where the place is, and the card says what took each person there. See [[Journey of a name#Where two lives meet again]].
+
 ## Open options for future improvements
 
 > [!question] To decide

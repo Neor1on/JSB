@@ -72,6 +72,7 @@ flowchart TB
 | `src/lifeTexts.ts` | worker | Sentences of the decisions by life stage (es / en). See [[Life text bank]]. |
 | `src/lifeDecisions.ts` | both | Dilemmas of a name's journey, the common garden, name validation. See [[Journey of a name]]. |
 | `src/components/LogicPanel.tsx` | main | Live evaluation of formulas. See [[Logic section]]. |
+| `src/places.ts` | both | The place each choice leads to. See [[Journey of a name#Where two lives meet again]]. |
 | `src/engine/meeting.ts` | worker | The other life beside each decision, and where they meet. See [[Journey of a name#The other life beside]]. |
 | `src/engine/motes.ts` | worker | Fireflies. |
 | `src/engine/random.ts` | both | Deterministic randomness (`hash32`, `rng`, `smoothstep`). |

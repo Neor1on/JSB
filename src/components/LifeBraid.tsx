@@ -30,7 +30,7 @@ const GAP = 11
 /**
  * The plan of the labyrinth: the two lives as two threads through the six
  * stages. They run together while they choose alike, open where they part and
- * touch again at each meeting. Each stage can be tapped to go there.
+ * touch again at each place where they meet. Each stage can be tapped to go there.
  */
 export function LifeBraid({ stages, step, split, meetings, label, describe, onGo }: Props) {
   const kinds = stages.map((_, i) => kindAt(i + 1, split, meetings))
@@ -48,6 +48,13 @@ export function LifeBraid({ stages, step, split, meetings, label, describe, onGo
       const m = (from + to) / 2
       const y0 = MID + side * off[i - 1]
       const y1 = MID + side * (i < stages.length ? off[i] : end)
+      if (kinds[i - 1] === 'meeting' && kinds[i] === 'meeting') {
+        // Two places in a row: they part between one and the next.
+        const y = MID + side * GAP * 0.8
+        const q = (to - from) / 4
+        d += ` C${from + q} ${y0} ${m - q} ${y} ${m} ${y} S${to - q} ${y1} ${to} ${y1}`
+        continue
+      }
       d += ` C${m} ${y0} ${m} ${y1} ${to} ${y1}`
     }
     return d

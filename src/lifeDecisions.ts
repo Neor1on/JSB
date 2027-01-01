@@ -1,4 +1,5 @@
 import type { Lang } from './i18n'
+import { placesOf, type Place } from './places'
 
 /**
  * Concrete decisions for a name's journey.
@@ -378,18 +379,20 @@ export function pickFor(key: string, stage: JourneyStage, dilemma: number): numb
   return mix(hashString(`${key}|${d.question}`), ANSWER_SALT) % d.options.length
 }
 
-/** A decision where two separate lives meet again. */
+/** A place where two lives that had parted meet again. */
 export interface Meeting {
-  /** Step (1…6) of the journey. */
+  /** Step (1…6) at which the second of them gets there. */
   step: number
-  /** Whose decision it is (0 the red life, 1 the blue one). */
-  host: 0 | 1
+  /** The step of each life (red, blue) whose choice leads there. */
+  at: readonly [number, number]
+  place: Place
 }
 
 /**
- * Where two lives meet after parting: the decisions of one at which the other,
- * faced with the same question, would have answered the same. Only between
- * different people: two lives of one person do not meet.
+ * Where two lives meet after parting: a place both arrive at because of what
+ * they chose, together or one long before the other. Each choice brings them
+ * together once at most. Only between different people: two lives of one person
+ * do not meet.
  */
 export function meetingsOf(
   a: { key: string; journey: JourneyStep[] },
@@ -398,11 +401,19 @@ export function meetingsOf(
 ): Meeting[] {
   if (split === null || a.key === b.key) return []
   const out: Meeting[] = []
+  const free = (life: 0 | 1, step: number) => step >= split && !out.some((m) => m.at[life] === step)
   for (let step = split + 1; step <= a.journey.length; step++) {
-    const x = a.journey[step - 1]
-    const y = b.journey[step - 1]
-    if (pickFor(b.key, x.stage, x.dilemma) === x.chosen) out.push({ step, host: 0 })
-    else if (pickFor(a.key, y.stage, y.dilemma) === y.chosen) out.push({ step, host: 1 })
+    // First the choices of this same stage, then one of them with the latest earlier one.
+    const pairs: [number, number][] = [[step, step]]
+    for (let back = 1; back <= step - split; back++) pairs.push([step, step - back], [step - back, step])
+    for (const at of pairs) {
+      if (!free(0, at[0]) || !free(1, at[1])) continue
+      const theirs = placesOf(b.journey[at[1] - 1])
+      const place = placesOf(a.journey[at[0] - 1]).find((p) => theirs.includes(p))
+      if (!place) continue
+      out.push({ step, at, place })
+      break
+    }
   }
   return out
 }

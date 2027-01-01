@@ -1,6 +1,7 @@
 import type { OpeningLine } from '../loader'
 import { cacheSize, childSeedOf, getFan } from './fan'
 import { Garden, copyFrame, type FanRef, type Frame, type ViewInfo } from './Garden'
+import { PLACE_LABEL } from '../places'
 import { APART_T, MEETING_CENTRE, MEETING_S, MEETING_ZOOM, drawMeeting } from './meeting'
 import { Motes } from './motes'
 import { PALETTES, counterpart, inksOf, type Palette, type Theme } from './palette'
@@ -263,7 +264,7 @@ export class GardenCore {
    * the decision (re-expressed on every root
    * change), and its progress (0…1). It starts once the trip arrives.
    */
-  private meeting: { step: number; slot: LifeSlot; meets: boolean; ref: FanRef; t: number } | null = null
+  private meeting: { step: number; slot: LifeSlot; meets: Meeting | null; ref: FanRef; t: number } | null = null
   private meetingDirty = false
   private lastMeetingCam: Frame | null = null
   /** Reduced motion: the meeting appears already complete. */
@@ -699,11 +700,13 @@ export class GardenCore {
       this.startTravel(frame, false)
       return true
     }
+    const p = getFan(ref.seed).paths[addr[step - 1]]
     if (this.meeting) {
       frame.s *= MEETING_ZOOM
       frame.cx = ref.x + MEETING_CENTRE * ref.scale
+      // The place where they meet, at the end of the branch, stays in view.
+      if (this.meeting.meets) frame.cx = Math.max(frame.cx, ref.x + p.x1 * ref.scale - (W / 2 - 34) / frame.s)
     }
-    const p = getFan(ref.seed).paths[addr[step - 1]]
     const visible = Math.max(H * 0.3, H - this.occludeBottom - top)
     const target = top + visible * 0.45
     const wy = ref.y + ((p.y + p.y1) / 2) * ref.scale * 0.65
@@ -799,8 +802,9 @@ export class GardenCore {
     const other = this.lives[slot === 0 ? 1 : 0]
     const life = this.lives[slot]
     if (!life || !other || life.key === other.key || this.split === null || step <= this.split) return null
-    // They meet at the decision of one of the two; seen from the other's, they are apart.
-    const meets = this.meetings.some((m) => m.step === step && m.host === slot)
+    // They meet where this life's choice takes it to the place; if it had been
+    // there before, the meeting is at the other's decision.
+    const meets = this.meetings.find((m) => m.step === step && m.at[slot] === step) ?? null
     return { step, slot, meets, ref, t: 0 }
   }
 
@@ -838,8 +842,11 @@ export class GardenCore {
     const mine = this.lifePaths[slot]
     const theirs = this.lifePaths[guest]
     if (!life || !mine || !theirs) return
+    // The decision of the other life that comes: the one that led it to the
+    // place where they meet or, apart, its previous one.
+    const from = m.meets ? m.meets.at[guest] : step - 1
     let seed = this.presentRef.seed
-    for (let i = 0; i < step - 2; i++) seed = childSeedOf(seed, theirs[i])
+    for (let i = 0; i < from - 1; i++) seed = childSeedOf(seed, theirs[i])
     const cam = this.main.cam
     const journey = this.journeys[guest]!
     const chose = (s: JourneyStep) => dilemmaOf(s.stage, s.dilemma, this.lang).options[s.chosen]
@@ -849,21 +856,21 @@ export class GardenCore {
         host: getFan(m.ref.seed),
         index: mine[step - 1],
         guest: getFan(seed),
-        guestIndex: theirs[step - 2],
-        own: getFan(childSeedOf(seed, theirs[step - 2])),
+        guestIndex: theirs[from - 1],
+        own: getFan(childSeedOf(seed, theirs[from - 1])),
         ownIndex: theirs[step - 1],
         ox: (m.ref.x - cam.cx) * cam.s + this.view.W / 2,
         oy: (m.ref.y - cam.cy) * cam.s + this.view.H / 2,
         S: m.ref.scale * cam.s,
         t: m.t,
-        meets: m.meets,
+        place: m.meets && PLACE_LABEL[this.lang][m.meets.place],
         label: this.labelOf(life),
-        before: chose(journey[step - 2]),
+        before: chose(journey[from - 1]),
         now: chose(journey[step - 1]),
-        both: BOTH[this.lang],
         minX: this.occludeLeft,
         sepia: this.palette.ghost.near,
         ink: guest === 0 ? this.palette.rubric : this.palette.ironGall,
+        hostInk: slot === 0 ? this.palette.rubric : this.palette.ironGall,
         halo: this.palette.main.halo,
       },
       this.view.W,
@@ -1536,8 +1543,6 @@ export class GardenCore {
   }
 }
 
-/** Written under the branch where two lives meet. */
-const BOTH: Record<Lang, string> = { es: 'los dos elegirían esto', en: 'both would choose this' }
 const OTHER_LIFE: Record<Lang, string> = { es: 'otra vida', en: 'another life' }
 
 /** A name between the quotation marks of each language. */

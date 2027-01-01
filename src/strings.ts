@@ -71,8 +71,8 @@ export interface Strings {
     originalLife: string
     stepOf: (step: number, total: number) => string
     closeLabel: string
-    /** The stages where the two lives meet again (none: they never do). */
-    meetsAgain: (stages: string[]) => string
+    /** The stages and places where the two lives meet again (none: they never do). */
+    meetsAgain: (meetings: { stage: string; place: string }[]) => string
     /** Two lives of the same person: from which stage the other one differs. */
     altRelation: (name: string, stage: string) => string
     /** How two people's lives are at a stage, in a few words. */
@@ -81,9 +81,10 @@ export interface Strings {
     sharedText: (other: string) => string
     splitText: (other: string, option: string) => string
     apartText: (other: string, option: string) => string
-    meetingText: (other: string) => string
-    /** They meet at this stage, but at the other one's decision, and the button that goes there. */
-    elsewhereText: (other: string) => string
+    /** What takes each of them to the place; `when`: the stage the other did it, if it was earlier. */
+    meetingText: (name: string, option: string, other: string, otherOption: string, when: string | null) => string
+    /** The other gets now to a place where this one was before, and the button that goes there. */
+    elsewhereText: (other: string, place: string, name: string, stage: string) => string
     seeMeeting: string
     braid: string
     braidStage: Record<'shared' | 'split' | 'apart' | 'meeting', (stage: string) => string>
@@ -221,10 +222,10 @@ export const STRINGS: Record<Lang, Strings> = {
       originalLife: 'vida original',
       stepOf: (step, total) => `${step} de ${total}`,
       closeLabel: 'Cerrar el recorrido y borrar los senderos',
-      meetsAgain: (stages) =>
-        stages.length === 0
-          ? 'No vuelven a encontrarse.'
-          : `Se reencuentran en la ${joinWords(stages, 'y', ' en la ')}.`,
+      meetsAgain: (meetings) =>
+        meetings.length === 0
+          ? 'Nada de lo que eligen después los lleva al mismo lugar.'
+          : `Se reencuentran en la ${joinWords(meetings.map((m) => `${m.stage} (${m.place})`), 'y', ' en la ')}.`,
       altRelation: (name, stage) => `Otra vida de ${name}: desde la ${stage} elige distinto.`,
       state: {
         shared: 'Van juntos',
@@ -235,8 +236,12 @@ export const STRINGS: Record<Lang, Strings> = {
       sharedText: (other) => `${other} elige lo mismo.`,
       splitText: (other, option) => `${other}, en cambio, ${option}.`,
       apartText: (other, option) => `${other} está ante otra decisión: ${option}.`,
-      meetingText: (other) => `${other} viene por otro camino, pero ante esta pregunta elegiría lo mismo.`,
-      elsewhereText: (other) => `En esta etapa se encuentran, pero en la decisión de ${other}.`,
+      meetingText: (name, option, other, otherOption, when) =>
+        option === otherOption
+          ? `Los lleva la misma elección: ${name} ${option}, y ${other} también.`
+          : `${name} llega porque ${option}; ${other}, porque ${when ? `en la ${when} ` : ''}${otherOption}.`,
+      elsewhereText: (other, place, name, stage) =>
+        `En esta etapa ${other} llega a un lugar que ${name} conoce desde la ${stage}: ${place}.`,
       seeMeeting: 'Ver el encuentro',
       braid: 'Plano de las dos vidas',
       braidStage: {
@@ -381,8 +386,10 @@ export const STRINGS: Record<Lang, Strings> = {
       originalLife: 'original life',
       stepOf: (step, total) => `${step} of ${total}`,
       closeLabel: 'Close the journey and clear the paths',
-      meetsAgain: (stages) =>
-        stages.length === 0 ? 'They never meet again.' : `They meet again in ${joinWords(stages, 'and', ' ')}.`,
+      meetsAgain: (meetings) =>
+        meetings.length === 0
+          ? 'Nothing they choose later takes them to the same place.'
+          : `They meet again in ${joinWords(meetings.map((m) => `${m.stage} (${m.place})`), 'and', ' ')}.`,
       altRelation: (name, stage) => `Another life of ${name}: from ${stage} on, a different choice.`,
       state: {
         shared: 'Together',
@@ -393,8 +400,12 @@ export const STRINGS: Record<Lang, Strings> = {
       sharedText: (other) => `${other} chooses the same.`,
       splitText: (other, option) => `${other}, instead, ${option}.`,
       apartText: (other, option) => `${other} faces another decision: ${option}.`,
-      meetingText: (other) => `${other} comes by another way, but faced with this question would choose the same.`,
-      elsewhereText: (other) => `They meet at this stage, but at ${other}'s decision.`,
+      meetingText: (name, option, other, otherOption, when) =>
+        option === otherOption
+          ? `The same choice takes them there: ${name} ${option}, and so does ${other}.`
+          : `What takes them there: ${name} ${option}; ${other}${when ? `, in ${when},` : ''} ${otherOption}.`,
+      elsewhereText: (other, place, name, stage) =>
+        `At this stage ${other} gets to a place ${name} has known since ${stage}: ${place}.`,
       seeMeeting: 'See the meeting',
       braid: 'Plan of the two lives',
       braidStage: {

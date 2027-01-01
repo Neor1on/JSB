@@ -5,7 +5,7 @@ aliases: [Find your path, Guided journey, lifeDecisions, Common garden, Crossing
 
 # Journey of a name
 
-Files: `src/lifeDecisions.ts` (dilemma bank, common garden and validation), `src/components/JourneyCard.tsx` (the card), and in [[Engine core|GardenCore]]: `searchPath`, `crossWith`, `whatIf`, `trailGo`, `clearSecond`, `clearTrail` and `setOcclusion`.
+Files: `src/lifeDecisions.ts` (dilemma bank, common garden and validation), `src/places.ts` (where each choice leads), `src/components/JourneyCard.tsx` (the card), and in [[Engine core|GardenCore]]: `searchPath`, `crossWith`, `whatIf`, `trailGo`, `clearSecond`, `clearTrail` and `setOcclusion`.
 
 Inspired by Jonathan Basile's digital version of *The Library of Babel*: every name has a fixed place in the garden. The same name always tells the same life.
 
@@ -73,20 +73,27 @@ The engine keeps up to two lives (`lives[0]` red, `lives[1]` blue). A life is a 
 
 ## Where two lives meet again
 
-After two lives part they stand at different decisions, so they can no longer share a branch by themselves. They meet where **faced with the same decision, both would choose the same** (`meetingsOf` in `lifeDecisions.ts`):
+After two lives part they stand at different decisions, so they can no longer share a branch. They meet again only when **what each person chose takes both to the same place**: Ana María joins a theatre group in adolescence, Juan learns to paint in maturity, and both arrive at art.
+
+`src/places.ts` says where each option leads. A place is a spot (the sea, the square, the garden) or a world (music, science, letters). There are 18. An option can lead to two places, or to none in particular («saves all of it»), and then it brings nobody together.
 
 ```mermaid
 flowchart TD
-  S["each step after they part<br/>(two different people)"] --> A{"Would blue answer red's<br/>question as red did?"}
-  A -- yes --> MR["meeting at red's decision"]
-  A -- no --> B{"Would red answer blue's<br/>question as blue did?"}
-  B -- yes --> MB["meeting at blue's decision"]
+  S["each step after they part<br/>(two different people)"] --> A{"Do both choices of this step<br/>lead to one place?"}
+  A -- yes --> M["they meet there"]
+  A -- no --> B{"Does one choice of this step lead where<br/>an earlier one of the other led?"}
+  B -- yes --> M2["they meet there: one of them<br/>knew the place before"]
   B -- no --> N["separate paths"]
 ```
 
+- `meetingsOf` in `lifeDecisions.ts` returns each `Meeting`: the step, the place and `at`, the step of each life whose choice leads there.
+- One may arrive long before the other, but never before the decision where they part: until then they walk together. The latest earlier choice wins.
+- Each choice brings the two together **once** at most, so an old trip to the sea does not explain every later meeting.
 - **Only between different people.** The two lives of a *what if* belong to one person: they part and are not connected again, so they have no approaching fan, no banner of states and no braid.
-- The result is fixed for each pair. Out of 120 pairs of common names, 12 never meet again and most do so once or twice.
-- Ana María and Juan meet again in youth and in maturity.
+- The result is fixed for each pair. Out of 120 pairs of common names, 67 meet at least once and 53 never do. The first version, which only asked whether both would answer a question alike, joined more pairs, but for no reason in their lives.
+
+> [!important] When adding a dilemma
+> Add its row to `LEADS` in `places.ts` too, in the same position and with one entry per option. Give a place only when the option clearly takes the person there.
 
 ### The other life beside
 
@@ -94,21 +101,23 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  P["its previous decision<br/>(with its name)"] -- "what it chose there" --> M{"Do they meet here?"}
-  M -- yes --> H["the decision on screen<br/>ringed node, same branch:<br/>“both would choose this”"]
-  M -- no --> O["a small decision of its own<br/>with what it chooses"]
+  M{"Do they meet here?"}
+  M -- yes --> D["the decision that led it to the place<br/>(with its name)"] -- "what it chose there" --> H["the end of the branch on screen:<br/>a double ring with the name of the place"]
+  M -- no --> P["its previous decision<br/>(with its name)"] -- "what it chose there" --> O["a small decision of its own<br/>with what it chooses"]
 ```
 
 - The fan comes forward from the background garden and turns from sepia to that life's ink.
-- It starts from the **previous** decision on purpose. An earlier version drew the other life's decision of the same stage, and its line into the node read as if one person's choice led to the other's question.
+- Where they meet, its branch runs beside the one on screen and joins its **end**, not its node: what they share is where the choices lead, not the question. The fan waits above or below, on the side of the branch it will join.
+- Apart, it starts from the **previous** decision on purpose. An earlier version drew the other life's decision of the same stage, and its line into the node read as if one person's choice led to the other's question.
 - Up to the step where they part both are already on the same decision, so there is nothing to bring.
-- Between two names, a meeting happens at the decision of one of them. Seen from the other one they are apart, and the card offers to go and see it.
+- If one of them had been at the place before, the meeting is seen from the life that gets there now. From the other one they are apart, and the card offers to go and see it.
 
 Details:
 - It takes 3 s (`MEETING_S`), half where they stay apart (`APART_T`), and starts when the camera arrives. With reduced motion it appears already complete.
 - It is placed relative to the decision's fan, so it stays attached when panning and zooming, and fades out when too far or too close.
 - The framing leaves room on the left. See [[#Framing and card]].
 - It shows even when the ghost garden is off, at the lowest quality.
+- On tall screens the camera moves right if needed, so the place stays in view.
 - About forty curves in their own GPU layer, `meeting`, beneath the garden. They are only recorded again while arriving or when the camera moves. In Canvas 2D they are drawn with the garden.
 
 ### What the card says
@@ -120,11 +129,11 @@ A banner names how the two lives are at each step, with a small drawing made of 
 | `shared` | Together | the other chooses the same |
 | `split` | Here they part | what the other chooses instead, and where they meet again |
 | `apart` | Separate ways | what the other is deciding |
-| `meeting` | Here they meet | the other comes by another way, but would choose the same |
+| `meeting` | Here they meet: *the place* | what each one chose that takes them there, and at which stage if it was earlier |
 
 ### The braid
 
-`src/components/LifeBraid.tsx`. A small plan on the card: two threads through the six stages that run together, open where the lives part (small ring) and touch at each meeting (large ring). Tapping a stage goes there; at a meeting, it goes to the life whose decision it is. The arrows do the same.
+`src/components/LifeBraid.tsx`. A small plan on the card: two threads through the six stages that run together, open where the lives part (small ring) and touch at each meeting (large ring). Tapping a stage goes there; at a meeting, it goes to a life that gets there at that stage. Between two meetings in a row the threads open, because they are different places. The arrows do the same.
 
 ## What counts as a name
 
@@ -168,4 +177,4 @@ Below 560 px wide, the card is a **sheet that slides up from the bottom**, edge 
 - [[Navigation features]]
 - [[Renderer]]: the paths in rubrication red and iron-gall blue
 - [[Life text bank]]: the sentences of the other branches
-- [[Design decisions]] (D-20, D-21, D-22, D-26, D-27)
+- [[Design decisions]] (D-20, D-21, D-22, D-26, D-27, D-33)

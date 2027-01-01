@@ -44,7 +44,7 @@ The canvas has half the screen's resolution and CSS stretches it: upscaling soft
 
 ## When it comes forward
 
-Once two marked lives part, at each decision a fan with this garden's ink approaches with the other life, and joins the decision on screen where they meet. It is not part of the snapshot: it has its own layer. See [[Journey of a name#The other life beside]].
+Once two marked lives part, at each decision a fan with this garden's ink approaches with the other life, and where they meet its branch joins the end of the one on screen. It is not part of the snapshot: it has its own layer. See [[Journey of a name#The other life beside]].
 
 ## Related
 - [[Engine core]]

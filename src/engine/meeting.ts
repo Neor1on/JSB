@@ -6,10 +6,10 @@ import type { Ctx2D } from './renderer'
  * The other life, at every decision after the two part. It reads from left to
  * right, like the garden: the previous decision of the other life (the guest)
  * comes forward from the background and turns from sepia to that life's ink, and
- * the branch it took leads to where that life is now. Where the lives meet,
- * that is the decision on screen (the host), and both go on along the same
- * branch, drawn as wherever two lives share one: a fillet on each side. Where
- * they are apart, it is a small decision of its own.
+ * the branch it took leads to where that life is now: a small decision of its
+ * own. Where the lives meet, the decision that comes is the one that takes the
+ * guest to the shared place, and its branch goes on until it joins the end of
+ * the branch the host took: two choices, one place, with its name.
  *
  * Everything is placed relative to the host's fan, so it moves and scales with
  * the garden. It is about forty curves, redrawn only while it is arriving or
@@ -27,10 +27,10 @@ export const MEETING_CENTRE = 0.2
 type Rgb = readonly [number, number, number]
 
 export interface MeetingScene {
-  /** The host's fan and the branch both would take. */
+  /** The host's fan and the branch it took: where they meet, its end is the place. */
   host: Fan
   index: number
-  /** The guest's previous decision and the branch it took there. */
+  /** The guest's previous decision (or the one that led it to the place) and the branch it took there. */
   guest: Fan
   guestIndex: number
   /** The guest's own decision at this stage and its branch (drawn if they are apart). */
@@ -42,19 +42,18 @@ export interface MeetingScene {
   S: number
   /** Progress of the arrival, 0…1. */
   t: number
-  /** Whether the lives meet here: both take the same branch. */
-  meets: boolean
+  /** The place where the lives meet at this decision (null: they are apart). */
+  place: string | null
   /** Whose life it is, what they chose before and what they choose now. */
   label: string
   before: string
   now: string
-  /** Written under the branch they share. */
-  both: string
   /** Left edge (px) of the part of the screen the card does not cover. */
   minX: number
   /** Colours: the background garden's ink, the guest's life and the paper. */
   sepia: Rgb
   ink: string
+  hostInk: string
   halo: string
 }
 
@@ -63,11 +62,12 @@ const REST = { x: -0.74, y: 0.28, size: 0.46 }
 /** Height of the decision the other life has for itself. */
 const OWN_SIZE = 0.2
 const FAR = { x: -0.52, y: 0.46, size: 0.2 }
+/** How far from the host's branch the guest's runs before joining its end. */
+const BESIDE = 0.055
 /** Stroke widths of a branch, from the node to the tip (as in the renderer). */
 const TAPER = [1.75, 1.35, 1, 0.68]
-/** Width of a life's branch, and of the fillet beneath the other life's. */
+/** Width of a life's branch. */
 const LIFE_WIDTH = 1.95
-const FILLET = 2.1
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -112,15 +112,18 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
   if (alpha <= 0.01 || t <= 0) return
 
   const near = smoothstep(0, 0.5, t)
+  const q = m.host.paths[m.index]
+  // The guest waits on the side of the branch it is going to join.
+  const side = m.place !== null && q.y < 0 ? -1 : 1
   const gx = ox + lerp(FAR.x, REST.x, near) * S
-  const gy = oy + lerp(FAR.y, REST.y, near) * S
+  const gy = oy + side * lerp(FAR.y, REST.y, near) * S
   const gs = lerp(FAR.size, REST.size, near) * S
   const ink = toRgb(m.ink)
   const tone = `rgb(${m.sepia.map((v, k) => Math.round(lerp(v, ink[k], near))).join(', ')})`
   const shown = alpha * smoothstep(0, 0.12, t)
   c.lineCap = 'round'
 
-  // The other life's branch, bending until it touches the decision.
+  // The other life's branch, and where it leads.
   const p = m.guest.paths[m.guestIndex]
   const width = lerp(1.1, LIFE_WIDTH, near)
   c.strokeStyle = tone
@@ -128,11 +131,20 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
   branch(c, p, gx, gy, gs, width)
   const tx = gx + p.x1 * gs
   const ty = gy + p.y1 * gs
-  if (m.meets) {
-    const bend = (ox - tx) * 0.55
-    c.lineWidth = width * TAPER[3]
+  // The place: the end of the branch the host took.
+  const px = ox + q.x1 * S
+  const py = oy + q.y1 * S
+  if (m.place !== null) {
+    // Alongside the host's branch first, and then into its end.
+    const go = smoothstep(0.4, 0.76, t) * 2
+    const mx = ox + 0.5 * S
+    const my = oy + (q.y + side * BESIDE) * S
+    const a = (mx - tx) * 0.5
+    const b = (px - mx) * 0.5
+    c.lineWidth = width * TAPER[2]
     c.beginPath()
-    partial(c, [tx, ty, tx + bend, ty, ox - bend, oy, ox, oy], smoothstep(0.42, 0.68, t))
+    partial(c, [tx, ty, tx + a, ty, mx - a, my, mx, my], Math.min(1, go))
+    partial(c, [mx, my, mx + b, my, px - b, py, px, py], go - 1)
     c.stroke()
   } else {
     // It leads to a decision of its own.
@@ -141,7 +153,7 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
     if (open > 0) {
       branch(c, m.own.paths[m.ownIndex], tx, ty, size, width)
       c.globalAlpha = shown * 0.4
-      for (const q of m.own.paths) if (q.index !== m.ownIndex) branch(c, q, tx, ty, size, 0.7)
+      for (const o of m.own.paths) if (o.index !== m.ownIndex) branch(c, o, tx, ty, size, 0.7)
       c.globalAlpha = shown * 0.95
       c.lineWidth = 1.4
       c.beginPath()
@@ -150,24 +162,26 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
     }
   }
 
-  // Both along the same branch.
-  const along = m.meets ? smoothstep(0.66, 1, t) : 0
-  if (along > 0) branch(c, m.host.paths[m.index], ox, oy, S, LIFE_WIDTH * FILLET, along)
-
-  // The decision they share: a ring that stays and another that spreads once.
-  const touch = m.meets ? smoothstep(0.64, 0.7, t) : 0
+  // The place they share: a ring that stays and another that spreads once.
+  const touch = m.place !== null ? smoothstep(0.72, 0.8, t) : 0
   if (touch > 0) {
-    const r = 2.6 + Math.min(5, S * 0.008) + 6.5
-    c.lineWidth = 1.4
-    c.globalAlpha = alpha * touch * 0.95
+    const r = 5 + Math.min(4, S * 0.008)
+    c.globalAlpha = alpha * touch
+    c.lineWidth = 1.6
     c.beginPath()
-    c.arc(ox, oy, r, 0, Math.PI * 2)
+    c.arc(px, py, r, 0, Math.PI * 2)
     c.stroke()
-    const wave = smoothstep(0.66, 0.95, t)
+    c.strokeStyle = m.hostInk
+    c.beginPath()
+    c.arc(px, py, r - 3.2, 0, Math.PI * 2)
+    c.stroke()
+    c.strokeStyle = tone
+    const wave = smoothstep(0.74, 1, t)
     if (wave < 1) {
+      c.lineWidth = 1.4
       c.globalAlpha = alpha * touch * (1 - wave) * 0.7
       c.beginPath()
-      c.arc(ox, oy, r + wave * 34, 0, Math.PI * 2)
+      c.arc(px, py, r + wave * 34, 0, Math.PI * 2)
       c.stroke()
     }
   }
@@ -175,10 +189,12 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
   // The rest of its fan: the paths that life did not take.
   c.strokeStyle = tone
   c.globalAlpha = shown * 0.34
-  for (const q of m.guest.paths) if (q.index !== p.index) branch(c, q, gx, gy, gs, 0.8)
+  for (const o of m.guest.paths) if (o.index !== p.index) branch(c, o, gx, gy, gs, 0.8)
 
+  // The name of the place lasts longer than the rest when the drawing is small.
   const la = alpha * smoothstep(0.3, 0.5, t) * smoothstep(140, 220, S)
-  if (la > 0.02) {
+  const lp = alpha * smoothstep(0.76, 0.92, t) * smoothstep(90, 140, S)
+  if (Math.max(la, lp) > 0.02) {
     // In Canvas 2D the curves go beneath the garden, but the name goes on top.
     c.globalCompositeOperation = 'source-over'
     c.font = 'italic 13.5px "EB Garamond", Georgia, serif'
@@ -188,25 +204,25 @@ export function drawMeeting(c: Ctx2D, m: MeetingScene, W: number) {
     c.lineWidth = 5
     c.strokeStyle = m.halo
     c.fillStyle = m.ink
-    const write = (text: string, x: number, y: number, a = 1) => {
+    const write = (text: string, x: number, y: number, a = la) => {
       if (a <= 0.02) return
       // A rough width is enough to keep it off the edges (a batch cannot measure).
       const w = text.length * 6
       const back = c.textAlign === 'right' ? w : c.textAlign === 'center' ? w / 2 : 0
       const at = Math.max(m.minX + 10 + back, Math.min(W - 10 - (w - back), x))
-      c.globalAlpha = la * a * 0.9
+      c.globalAlpha = a * 0.9
       c.strokeText(text, at, y)
-      c.globalAlpha = la * a
+      c.globalAlpha = a
       c.fillText(text, at, y)
     }
-    // The name above the fan. Where they meet, how that life got here and, under
-    // the branch both take, that they do. Apart, what it chooses meanwhile.
+    // The name above the fan. Where they meet, the choice that led there and, at
+    // the place, its name. Apart, what it chooses meanwhile.
     write(m.label, gx + 0.1 * gs, gy - 0.5 * gs - 6)
-    if (m.meets) {
+    if (m.place !== null) {
       write(m.before, gx + p.xs * gs, gy + p.y * gs - 5)
-      const q = m.host.paths[m.index]
       c.textAlign = 'center'
-      write(m.both, ox + ((q.xs + q.x1) / 2) * S, oy + ((q.y + q.y1) / 2) * S + 21, smoothstep(0.85, 1, t))
+      c.font = 'italic 500 19px "EB Garamond", Georgia, serif'
+      write(m.place, px, py - 16, lp)
     } else {
       c.textAlign = 'right'
       write(m.now, ox - 0.05 * S, ty + (OWN_SIZE / 2) * S + 20)

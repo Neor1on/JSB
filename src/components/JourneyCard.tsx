@@ -3,6 +3,7 @@ import type { LifeInfo, LifeSlot } from '../engine/GardenCore'
 import { flushSync } from 'react-dom'
 import { useLang } from '../i18n'
 import { MAX_NAME_LEN, stepText, type Meeting } from '../lifeDecisions'
+import { PLACE_LABEL } from '../places'
 import { STRINGS, type LifeError } from '../strings'
 import { LifeBraid, LifeStateIcon, kindAt } from './LifeBraid'
 import { NameBar, typesOnScreen } from './NameBar'
@@ -102,14 +103,24 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
     const theirs = stepText(other.journey[step - 1], lang).options[other.journey[step - 1].chosen]
     if (kind === 'shared') return { kind, text: t.sharedText(who) }
     if (kind === 'split') {
-      const again = step === total ? '' : ` ${t.meetsAgain(meetings.map((m) => stageOf(life, m.step)))}`
+      const again = step === total ? '' : ` ${t.meetsAgain(meetings.map((m) => ({ stage: stageOf(life, m.step), place: PLACE_LABEL[lang][m.place] })))}`
       return { kind, text: t.splitText(who, theirs) + again }
     }
     if (kind === 'apart') return { kind, text: t.apartText(who, theirs) }
-    // They meet at the decision of one of the two.
-    const host = meetings.find((m) => m.step === step)!.host
-    if (host === active) return { kind, text: t.meetingText(who) }
-    return { kind: 'apart' as const, text: t.elsewhereText(who), host }
+    // They meet: what each one chose, and when, is what takes them there.
+    const m = meetings.find((x) => x.step === step)!
+    const place = PLACE_LABEL[lang][m.place]
+    const rival: LifeSlot = active === 0 ? 1 : 0
+    const chose = (l: LifeInfo, at: number) => {
+      const s = l.journey[at - 1]
+      return stepText(s, lang).options[s.chosen]
+    }
+    if (m.at[active] === step) {
+      const when = m.at[rival] === step ? null : stageOf(other, m.at[rival])
+      return { kind, place, text: t.meetingText(life.name, chose(life, step), who, chose(other, m.at[rival]), when) }
+    }
+    const text = t.elsewhereText(who, place, life.name, stageOf(life, m.at[active]))
+    return { kind: 'apart' as const, text, host: rival }
   })()
 
   const removeLabel = lives[1] ? (lives[1].altFrom !== null ? t.removeAlt : t.removeName(lives[1].name)) : undefined
@@ -207,7 +218,10 @@ export function JourneyCard({ state, onGo, onWhatIf, onCross, onClearSecond, onC
         <div className={`journey-relation is-${relation.kind}`}>
           <LifeStateIcon kind={relation.kind} />
           <p>
-            <strong>{t.state[relation.kind]}.</strong> {relation.text}
+            <strong>
+              {t.state[relation.kind]}
+              {relation.place && `: ${relation.place}`}.
+            </strong> {relation.text}
             {relation.host !== undefined && (
               <>
                 {' '}

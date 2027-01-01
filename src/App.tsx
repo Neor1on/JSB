@@ -296,8 +296,10 @@ export default function App() {
   const goStep = useCallback((step: number, slot?: LifeSlot) => {
     const engine = engineRef.current
     if (!engine) return
-    // A meeting happens at the decision of one of the two lives: go to that one.
-    const to = slot ?? journeyRef.current?.meetings.find((m) => m.step === step)?.host
+    // If only one of the two lives gets to the meeting at this step, go to that one.
+    const j = journeyRef.current
+    const m = j?.meetings.find((x) => x.step === step)
+    const to = slot ?? (m && m.at[j!.active] !== step ? (j!.active === 0 ? 1 : 0) : undefined)
     void engine.trailGo(step, to).then((ok) => {
       if (ok) setJourney((j) => (j ? { ...j, step, active: to ?? j.active } : j))
     })
